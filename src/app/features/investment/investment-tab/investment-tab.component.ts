@@ -20,6 +20,30 @@ interface InvestmentMonthSummary {
   remainingBalance: number;
 }
 
+interface InvestmentSource {
+  id: string;
+  monthKey: string;
+  monthLabel: string;
+  year: number;
+  monthNumber: number;
+  day: number;
+  label: string;
+  amount: number;
+  withdrawn: number;
+  available: number;
+  tags?: string[];
+}
+
+interface InvestmentWithdrawalGoal {
+  id: string;
+  name: string;
+  tagKey: string;
+  invested: number;
+  withdrawn: number;
+  available: number;
+  sources: InvestmentSource[];
+}
+
 @Component({
   selector: 'app-investment-tab',
   templateUrl: './investment-tab.component.html',
@@ -61,8 +85,20 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
   ];
   private emergencyReserveGoalTagKeys = new Set<string>();
   private allMonthSummaries: InvestmentMonthSummary[] = [];
+  private monthDefinitions: MonthDefinition[] = [];
+  private allInvestmentSources: InvestmentSource[] = [];
+  private allWithdrawalGoals: InvestmentWithdrawalGoal[] = [];
   selectedYear = this.currentYear;
   availableYears: number[] = [];
+
+  isWithdrawalModalOpen = false;
+  selectedWithdrawalGoalId = '';
+  withdrawalAmountInput = '';
+  withdrawalAmount: number | null = null;
+  withdrawalDate = '';
+  withdrawalError = '';
+  withdrawalFeedback = '';
+  isSavingWithdrawal = false;
 
   constructor(
     private readonly financeApi: FinanceApiService,
@@ -81,6 +117,9 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
         next: ([months, budgets, cards, cardLaunches]) => {
           const investmentBudgets = (budgets ?? []).filter((budget) => budget.scope === 'investment');
           this.emergencyReserveGoalTagKeys = this.resolveEmergencyReserveGoalTagKeys(investmentBudgets as Budget[]);
+          this.monthDefinitions = months ?? [];
+          this.allInvestmentSources = this.buildInvestmentSources(this.monthDefinitions);
+          this.allWithdrawalGoals = this.buildWithdrawalGoals(investmentBudgets as Budget[], this.allInvestmentSources);
           this.allMonthSummaries = this.buildMonthSummaries(months ?? []);
           this.availableYears = this.buildAvailableYears(this.allMonthSummaries);
           if (!this.availableYears.includes(this.selectedYear) && this.selectedYear !== this.currentYear) {
@@ -290,6 +329,125 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
     return `${(this.emergencyProgress * 100).toFixed(1)}%`;
   }
 
+  get withdrawalGoals(): InvestmentWithdrawalGoal[] {
+    return this.allWithdrawalGoals;
+  }
+
+  get hasWithdrawableInvestments(): boolean {
+    return this.allWithdrawalGoals.some((goal) => goal.available > 0);
+  }
+
+  get selectedWithdrawalGoal(): InvestmentWithdrawalGoal | undefined {
+    return this.allWithdrawalGoals.find((goal) => goal.id === this.selectedWithdrawalGoalId);
+  }
+
+  openWithdrawalModal(): void {
+    const availableGoals = this.allWithdrawalGoals.filter((goal) => goal.available > 0);
+    if (!availableGoals.length) {
+      this.withdrawalFeedback = '';
+      this.errorMessage = 'Nenhum objetivo de investimento com saldo disponível para resgate.';
+      return;
+    }
+
+    this.isWithdrawalModalOpen = true;
+    this.selectedWithdrawalGoalId = availableGoals[0].id;
+    this.withdrawalAmountInput = '';
+    this.withdrawalAmount = null;
+    this.withdrawalDate = this.getTodayInputDate();
+    this.withdrawalError = '';
+  }
+
+  closeWithdrawalModal(): void {
+    this.isWithdrawalModalOpen = false;
+    this.withdrawalAmountInput = '';
+    this.withdrawalAmount = null;
+    this.withdrawalDate = '';
+    this.withdrawalError = '';
+    this.isSavingWithdrawal = false;
+  }
+
+  onWithdrawalGoalChange(): void {
+    this.withdrawalError = '';
+    this.withdrawalAmountInput = '';
+    this.withdrawalAmount = null;
+  }
+
+  onWithdrawalAmountInputChange(rawValue: string): void {
+    const masked = this.maskCurrencyFromDigits(rawValue);
+    this.withdrawalAmountInput = masked.display;
+    this.withdrawalAmount = masked.amount;
+  }
+
+  submitWithdrawal(): void {
+    if (this.isSavingWithdrawal) {
+      return;
+    }
+
+    this.withdrawalError = '';
+    const goal = this.selectedWithdrawalGoal;
+    if (!goal) {
+      this.withdrawalError = 'Selecione o objetivo que deseja resgatar.';
+      return;
+    }
+
+    const amount = this.withdrawalAmount;
+    if (amount === null || Number.isNaN(amount) || amount <= 0) {
+      this.withdrawalError = 'Informe um valor válido para o resgate.';
+      return;
+    }
+
+    if (amount > goal.available) {
+      this.withdrawalError = `O valor máximo disponível para resgate é ${this.formatCurrency(goal.available)}.`;
+      return;
+    }
+
+    if (!this.withdrawalDate) {
+      this.withdrawalError = 'Informe a data do resgate.';
+      return;
+    }
+
+    const parsedDate = new Date(`${this.withdrawalDate}T00:00:00`);
+    if (Number.isNaN(parsedDate.getTime())) {
+      this.withdrawalError = 'Data inválida para o resgate.';
+      return;
+    }
+
+    const targetMonth = this.ensureMonthForDate(parsedDate);
+    if (!targetMonth) {
+      this.withdrawalError = 'Não foi possível encontrar o mês da data escolhida.';
+      return;
+    }
+
+    const amountRounded = Number(amount.toFixed(2));
+    const allocations = this.allocateWithdrawal(goal, amountRounded);
+    if (!allocations.length) {
+      this.withdrawalError = 'Não foi possível identificar os aportes para o resgate.';
+      return;
+    }
+
+    const newEvents = allocations.map(({ source, amount: take }) =>
+      this.createWithdrawalEvent(source, goal, take, parsedDate)
+    );
+
+    const previousEvents = [...targetMonth.events];
+    targetMonth.events = [...targetMonth.events, ...newEvents];
+
+    this.isSavingWithdrawal = true;
+
+    this.financeApi.updateMonth(targetMonth).subscribe({
+      next: () => {
+        this.isSavingWithdrawal = false;
+        this.withdrawalFeedback = `Resgate de ${this.formatCurrency(amountRounded)} de ${goal.name} registrado em ${this.formatDateLabel(parsedDate)}.`;
+        this.closeWithdrawalModal();
+      },
+      error: () => {
+        targetMonth.events = previousEvents;
+        this.isSavingWithdrawal = false;
+        this.withdrawalError = 'Não foi possível registrar o resgate no backend.';
+      }
+    });
+  }
+
   setSelectedYear(year: number): void {
     if (this.selectedYear === year) {
       return;
@@ -391,7 +549,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   private sumEmergencyReserveInvestments(events: FinancialEvent[]): number {
     return (events ?? [])
-      .filter((event) => event.type === 'investment' && this.isEmergencyReserveEvent(event))
+      .filter((event) => event.type === 'investment' && this.isDepositedInvestment(event) && this.isEmergencyReserveEvent(event))
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
   }
 
@@ -472,7 +630,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   private sumNetInvestments(events: FinancialEvent[], _investmentEventById: Map<string, FinancialEvent>): number {
     const gross = (events ?? [])
-      .filter((event) => event.type === 'investment' && event.suppressed !== true)
+      .filter((event) => event.type === 'investment' && event.suppressed !== true && this.isDepositedInvestment(event))
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
 
     const withdrawals = (events ?? [])
@@ -484,6 +642,261 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   private isInvestmentWithdrawal(event: FinancialEvent): boolean {
     return event.type === 'income' && !!event.investmentSourceEventId && event.suppressed !== true;
+  }
+
+  /**
+   * Aportes legados (sem `paid`) contam como depositados. Só `paid === false`
+   * significa "ainda planejado", e nesse caso não entra em nenhum total.
+   */
+  private isDepositedInvestment(event: FinancialEvent): boolean {
+    return event.paid !== false;
+  }
+
+  private buildInvestmentSources(months: MonthDefinition[]): InvestmentSource[] {
+    const withdrawnMap = this.buildInvestmentWithdrawnMap(months);
+    const sources: InvestmentSource[] = [];
+
+    for (const month of months) {
+      for (const event of month.events ?? []) {
+        if (event.type !== 'investment' || !event.id || event.suppressed === true || !this.isDepositedInvestment(event)) {
+          continue;
+        }
+
+        const amount = this.safeNumber(event.amount);
+        const withdrawn = Number((withdrawnMap.get(event.id) ?? 0).toFixed(2));
+        const available = Number(Math.max(0, amount - withdrawn).toFixed(2));
+
+        sources.push({
+          id: event.id,
+          monthKey: month.key,
+          monthLabel: `${month.title} ${month.year}`,
+          year: month.year,
+          monthNumber: month.monthNumber,
+          day: event.day,
+          label: event.label,
+          amount,
+          withdrawn,
+          available,
+          tags: event.tags
+        });
+      }
+    }
+
+    return sources.sort((a, b) => {
+      const aAvailable = a.available > 0 ? 1 : 0;
+      const bAvailable = b.available > 0 ? 1 : 0;
+      if (aAvailable !== bAvailable) {
+        return bAvailable - aAvailable;
+      }
+      if (a.year !== b.year) {
+        return b.year - a.year;
+      }
+      if (a.monthNumber !== b.monthNumber) {
+        return b.monthNumber - a.monthNumber;
+      }
+      return b.day - a.day;
+    });
+  }
+
+  private buildInvestmentWithdrawnMap(months: MonthDefinition[]): Map<string, number> {
+    const totals = new Map<string, number>();
+
+    for (const month of months) {
+      for (const event of month.events ?? []) {
+        if (event.type !== 'income' || !event.investmentSourceEventId || event.suppressed === true) {
+          continue;
+        }
+
+        const previous = totals.get(event.investmentSourceEventId) ?? 0;
+        totals.set(event.investmentSourceEventId, Number((previous + this.safeNumber(event.amount)).toFixed(2)));
+      }
+    }
+
+    return totals;
+  }
+
+  private buildWithdrawalGoals(budgets: Budget[], sources: InvestmentSource[]): InvestmentWithdrawalGoal[] {
+    const goals: InvestmentWithdrawalGoal[] = [];
+    const matchedSourceIds = new Set<string>();
+    const seenTagKeys = new Set<string>();
+
+    for (const budget of budgets) {
+      if (budget.scope !== 'investment' || budget.active === false) {
+        continue;
+      }
+
+      const tagKey = normalizeTagName(budget.targetId || budget.targetName);
+      if (!tagKey || seenTagKeys.has(tagKey)) {
+        continue;
+      }
+      seenTagKeys.add(tagKey);
+
+      const matching = sources.filter((source) =>
+        (source.tags ?? []).some((tag) => normalizeTagName(tag) === tagKey)
+      );
+      if (!matching.length) {
+        continue;
+      }
+
+      matching.forEach((source) => matchedSourceIds.add(source.id));
+      goals.push(this.createWithdrawalGoal(budget.id, budget.targetName || budget.targetId, tagKey, matching));
+    }
+
+    const unmatched = sources.filter((source) => !matchedSourceIds.has(source.id) && source.available > 0);
+    if (unmatched.length) {
+      goals.push(this.createWithdrawalGoal('__no_goal__', 'Sem objetivo', '', unmatched));
+    }
+
+    return goals.sort((a, b) => {
+      const aAvailable = a.available > 0 ? 1 : 0;
+      const bAvailable = b.available > 0 ? 1 : 0;
+      if (aAvailable !== bAvailable) {
+        return bAvailable - aAvailable;
+      }
+      return b.available - a.available;
+    });
+  }
+
+  private createWithdrawalGoal(
+    id: string,
+    name: string,
+    tagKey: string,
+    sources: InvestmentSource[]
+  ): InvestmentWithdrawalGoal {
+    const invested = Number(sources.reduce((sum, source) => sum + source.amount, 0).toFixed(2));
+    const withdrawn = Number(sources.reduce((sum, source) => sum + source.withdrawn, 0).toFixed(2));
+    return {
+      id,
+      name,
+      tagKey,
+      invested,
+      withdrawn,
+      available: Number(Math.max(0, invested - withdrawn).toFixed(2)),
+      sources
+    };
+  }
+
+  private allocateWithdrawal(
+    goal: InvestmentWithdrawalGoal,
+    amount: number
+  ): Array<{ source: InvestmentSource; amount: number }> {
+    const sorted = [...goal.sources]
+      .filter((source) => source.available > 0)
+      .sort((a, b) => {
+        if (b.available !== a.available) {
+          return b.available - a.available;
+        }
+        if (a.year !== b.year) {
+          return a.year - b.year;
+        }
+        if (a.monthNumber !== b.monthNumber) {
+          return a.monthNumber - b.monthNumber;
+        }
+        return a.day - b.day;
+      });
+
+    const allocations: Array<{ source: InvestmentSource; amount: number }> = [];
+    let remaining = Number(amount.toFixed(2));
+
+    for (const source of sorted) {
+      if (remaining <= 0) {
+        break;
+      }
+
+      const take = Number(Math.min(source.available, remaining).toFixed(2));
+      if (take <= 0) {
+        continue;
+      }
+
+      allocations.push({ source, amount: take });
+      remaining = Number((remaining - take).toFixed(2));
+    }
+
+    return allocations;
+  }
+
+  private createWithdrawalEvent(
+    source: InvestmentSource,
+    goal: InvestmentWithdrawalGoal,
+    amount: number,
+    date: Date
+  ): FinancialEvent {
+    const tags = source.tags && source.tags.length > 0
+      ? source.tags
+      : (goal.tagKey ? [goal.name] : undefined);
+
+    return {
+      id: this.generateEventId(),
+      day: date.getDate(),
+      label: `Resgate de ${goal.name}`,
+      amount,
+      type: 'income',
+      tags,
+      investmentSourceEventId: source.id,
+      investmentMovement: 'withdrawal'
+    };
+  }
+
+  private ensureMonthForDate(date: Date): MonthDefinition | null {
+    const year = date.getFullYear();
+    const monthNumber = date.getMonth() + 1;
+    const existing = this.monthDefinitions.find(
+      (month) => month.year === year && month.monthNumber === monthNumber
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const key = `${year}-${String(monthNumber).padStart(2, '0')}`;
+    const created: MonthDefinition = {
+      id: key,
+      key,
+      title: this.monthNames[monthNumber - 1],
+      year,
+      monthNumber,
+      openingBalance: 0,
+      dailyFixedCost: 0,
+      events: []
+    };
+
+    this.monthDefinitions = [...this.monthDefinitions, created].sort(
+      (a, b) => a.year - b.year || a.monthNumber - b.monthNumber
+    );
+
+    return created;
+  }
+
+  private generateEventId(): string {
+    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+      return crypto.randomUUID();
+    }
+
+    return `evt-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  }
+
+  private maskCurrencyFromDigits(rawValue: string): { display: string; amount: number | null } {
+    const digits = (rawValue ?? '').replace(/\D/g, '');
+    if (!digits) {
+      return { display: '', amount: null };
+    }
+
+    const amount = Number((Number(digits) / 100).toFixed(2));
+    return {
+      display: amount.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }),
+      amount
+    };
+  }
+
+  private getTodayInputDate(): string {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  }
+
+  private formatDateLabel(date: Date): string {
+    return date.toLocaleDateString('pt-BR');
   }
 
   private safeNumber(value: number): number {

@@ -294,6 +294,8 @@
             <p class="eyebrow">
               {{ month.title }} {{ month.year }}
               <span *ngIf="isCurrentMonth(month)" class="current-chip">mês atual</span>
+              <span *ngIf="isFutureMonth(month)" class="future-chip">futuro</span>
+              <span *ngIf="isPastMonth(month)" class="past-chip">passado</span>
             </p>
             <small *ngIf="viewMode !== '1month' && hasLaunchFilters" class="ledger-filter-summary">
               {{ getFilteredMonthResultCount(month) }} {{ getFilteredMonthResultCount(month) === 1 ? 'resultado' : 'resultados' }}
@@ -712,7 +714,7 @@
   </section>
 
   <section *ngIf="activeTab === 'cards'" class="cards-tab-view">
-    <app-cards-tab #cardsTab (faturaFechada)="onFaturaFechada($event)"></app-cards-tab>
+    <app-cards-tab #cardsTab></app-cards-tab>
   </section>
 
   <section *ngIf="activeTab === 'goals'" class="goals-tab-view">
@@ -791,7 +793,7 @@
                   <h4 class="day-launch-name">{{ event.label }}<span class="day-launch-installment" *ngIf="getInstallmentReference(event, activeDayDetails.month.key) as ref"> {{ ref }}</span></h4>
                   <div class="day-launch-chips">
                     <span *ngIf="canTogglePaid(event)" class="day-launch-chip day-launch-chip--payment" [class.day-launch-chip--payment-paid]="isEventPaid(event)">
-                      {{ isEventPaid(event) ? 'Pago' : 'Em aberto' }}
+                      {{ getEventPaymentStatusLabel(event) }}
                     </span>
                     <span class="day-launch-chip">{{ getBehaviorChip(event) }}</span>
                     <span class="day-launch-chip">{{ getPeriodicityChip(event) }}</span>
@@ -811,7 +813,7 @@
                       [attr.aria-pressed]="isEventPaid(event)"
                     >
                       <span *ngIf="isPayingEventAction(activeDayDetails.month.key, event)">...</span>
-                      <span *ngIf="!isPayingEventAction(activeDayDetails.month.key, event)">{{ isEventPaid(event) ? '✓ Pago' : '○ Marcar como pago' }}</span>
+                      <span *ngIf="!isPayingEventAction(activeDayDetails.month.key, event)">{{ getEventPayActionLabel(event) }}</span>
                     </button>
 
                     <button
@@ -1268,7 +1270,7 @@
   <div class="launch-modal" *ngIf="isLaunchFormOpen" role="dialog" aria-modal="true" aria-label="Formulario de lançamento">
     <div class="launch-backdrop" (click)="closeLaunchForm()"></div>
 
-    <form class="launch-card" (ngSubmit)="submitLaunchForm()">
+    <form class="launch-card launch-card--wide" (ngSubmit)="submitLaunchForm()">
       <header class="launch-head">
         <h3>{{ launchModalTitle }}</h3>
         <button class="close-launch" type="button" (click)="closeLaunchForm()" aria-label="Fechar formulario">×</button>
@@ -1290,7 +1292,7 @@
 
       <label>
         Data
-        <input type="date" name="launchDate" [(ngModel)]="launchForm.date" />
+        <input type="date" name="launchDate" [ngModel]="launchForm.date" (ngModelChange)="onLaunchDateChange($event)" />
       </label>
 
       <label>
@@ -1310,7 +1312,12 @@
         </select>
       </label>
 
-      <div class="launch-tags-section">
+      <label class="launch-checkbox" *ngIf="launchForm.type === 'investment'">
+        <input type="checkbox" name="launchPaid" [(ngModel)]="launchForm.paid" />
+        <span>Já depositei este investimento</span>
+      </label>
+
+      <div class="launch-tags-section launch-field--full">
         <label>
           Tags (categorias)
           <ng-container *ngIf="!isCreatingLaunchTag; else launchNewTagInline">
@@ -1323,14 +1330,14 @@
                 <option [ngValue]="''">Selecione uma tag…</option>
                 <option *ngFor="let tag of availableTagsForSelection" [ngValue]="tag.name">{{ tag.name }}</option>
               </select>
+              <button
+                type="button"
+                class="launch-ghost-button"
+                (click)="startCreatingLaunchTag()"
+              >
+                + Nova tag
+              </button>
             </div>
-            <button
-              type="button"
-              class="launch-ghost-button launch-ghost-button--inline"
-              (click)="startCreatingLaunchTag()"
-            >
-              + Nova tag
-            </button>
           </ng-container>
 
           <ng-template #launchNewTagInline>
@@ -1398,8 +1405,8 @@
         <input type="number" name="launchInstallments" [(ngModel)]="launchForm.installments" min="1" step="1" />
       </label>
 
-      <p class="launch-preview" *ngIf="recurrencePreviewText">{{ recurrencePreviewText }}</p>
-      <div class="launch-advice" *ngIf="launchDecisionAdvice as advice" [class.launch-advice--good]="advice.tone === 'good'" [class.launch-advice--warn]="advice.tone === 'warn'" [class.launch-advice--risk]="advice.tone === 'risk'">
+      <p class="launch-preview launch-field--full" *ngIf="recurrencePreviewText">{{ recurrencePreviewText }}</p>
+      <div class="launch-advice launch-field--full" *ngIf="launchDecisionAdvice as advice" [class.launch-advice--good]="advice.tone === 'good'" [class.launch-advice--warn]="advice.tone === 'warn'" [class.launch-advice--risk]="advice.tone === 'risk'">
         <strong>{{ advice.title }}</strong>
         <p>{{ advice.summary }}</p>
         <div class="launch-advice-metrics" *ngIf="advice.beforeBalance !== undefined && advice.launchDelta !== undefined && advice.afterBalance !== undefined">
@@ -1420,8 +1427,8 @@
         </div>
         <small>{{ advice.detail }}</small>
       </div>
-      <p class="launch-help">Para tipo Diária, o valor atualiza o custo diário do mês selecionado pela data.</p>
-      <p class="launch-error" *ngIf="launchError">{{ launchError }}</p>
+      <p class="launch-help launch-field--full">Para tipo Diária, o valor atualiza o custo diário do mês selecionado pela data.</p>
+      <p class="launch-error launch-field--full" *ngIf="launchError">{{ launchError }}</p>
 
       </div><!-- /.launch-body -->
 

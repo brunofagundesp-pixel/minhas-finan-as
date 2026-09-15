@@ -2228,9 +2228,17 @@
 	}
 }
 
-.ledger-card--current {
-	border-color: #cbdaf5;
-	box-shadow: 0 4px 10px rgba(35, 69, 120, 0.09);
+// Reforço no card do mês atual: fio superior em degradê + tint suave + sombra.
+// Usamos `.panel.` para vencer a especificidade da regra base `.panel`.
+.panel.ledger-card--current {
+	z-index: 3;
+	background-color: #ffffff;
+	background-image:
+		linear-gradient(90deg, var(--accent, #2d6cdf) 0%, rgba(45, 108, 223, 0) 88%),
+		linear-gradient(180deg, rgba(45, 108, 223, 0.07) 0%, rgba(45, 108, 223, 0) 32%);
+	background-repeat: no-repeat;
+	background-size: 100% 2px, 100% 100%;
+	box-shadow: 0 16px 32px -18px rgba(31, 92, 194, 0.5);
 }
 
 .ledger-header {
@@ -2428,6 +2436,36 @@
 	color: #2a5fb7;
 	background: #eaf1ff;
 	border: 1px solid #d4e2fb;
+}
+
+.future-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 6px;
+	border-radius: 999px;
+	margin-left: 6px;
+	font-size: 0.6rem;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: #8a6100;
+	background: #fff4d6;
+	border: 1px solid #f0dca4;
+}
+
+.past-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 6px;
+	border-radius: 999px;
+	margin-left: 6px;
+	font-size: 0.6rem;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--ink-soft);
+	background: var(--surface-raised, #f5f7fa);
+	border: 1px solid var(--border, #d4dae5);
 }
 
 .ledger-table {
@@ -4179,7 +4217,7 @@
 .launch-card {
 	position: relative;
 	z-index: 1;
-	width: min(460px, calc(100% - 24px));
+	width: min(720px, calc(100% - 24px));
 	max-height: calc(var(--vvh, 100svh) - 24px);
 	overflow: hidden;
 	padding: 0;
@@ -4198,7 +4236,7 @@
 .launch-body {
 	flex: 1;
 	min-height: 0;
-	overflow-y: scroll;
+	overflow-y: auto;
 	-webkit-overflow-scrolling: touch;
 	overscroll-behavior: contain;
 	touch-action: pan-y;
@@ -4206,6 +4244,41 @@
 	display: grid;
 	gap: 12px;
 	align-content: start;
+}
+
+// Modal de lançamento em 2 colunas (o modal de diária permanece em 1 coluna).
+.launch-card--wide .launch-body {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px 18px;
+}
+
+.launch-card--wide .launch-field--full {
+	grid-column: 1 / -1;
+}
+
+.launch-card--wide label.launch-checkbox {
+	align-self: end;
+	padding-bottom: 10px;
+}
+
+@media (max-width: 720px) {
+	.launch-card--wide .launch-body {
+		grid-template-columns: 1fr;
+		gap: 12px;
+	}
+
+	.launch-card--wide .launch-field--full {
+		grid-column: auto;
+	}
+
+	.launch-card--wide label.launch-checkbox {
+		align-self: start;
+		padding-bottom: 0;
+	}
+
+	.launch-advice-metrics {
+		grid-template-columns: 1fr;
+	}
 }
 
 .launch-head {
@@ -4241,6 +4314,22 @@
 	gap: 6px;
 	font-size: 0.82rem;
 	color: var(--ink-soft);
+}
+
+.launch-card label.launch-checkbox {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+}
+
+.launch-card label.launch-checkbox input {
+	width: 18px;
+	height: 18px;
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	accent-color: var(--accent, #2d6cdf);
 }
 
 .launch-card input,
@@ -4406,11 +4495,6 @@
 	}
 }
 
-.launch-ghost-button--inline {
-	align-self: start;
-	margin-top: 2px;
-}
-
 .launch-ghost-button--small {
 	padding: 6px 10px;
 	font-size: 0.8rem;
@@ -4475,10 +4559,11 @@
 .launch-tags-input-row {
 	display: grid;
 	grid-template-columns: 1fr auto;
-	gap: 6px;
+	gap: 8px;
+	align-items: center;
 
 	&.launch-tags-input-row--select {
-		grid-template-columns: 1fr;
+		grid-template-columns: 1fr 1fr;
 	}
 
 	select,
@@ -5484,6 +5569,28 @@
     background: #283258;
     border-color: #3c4f85;
     color: #a5b4f8;
+  }
+
+  .panel.ledger-card--current {
+    background-color: var(--surface);
+    background-image:
+      linear-gradient(90deg, #6b7cf0 0%, rgba(107, 124, 240, 0) 88%),
+      linear-gradient(180deg, rgba(107, 124, 240, 0.18) 0%, rgba(107, 124, 240, 0) 34%);
+    background-repeat: no-repeat;
+    background-size: 100% 2px, 100% 100%;
+    box-shadow: 0 16px 32px -18px rgba(0, 0, 0, 0.65);
+  }
+
+  .future-chip {
+    background: #3a2f12;
+    border-color: #5c4a1c;
+    color: #f7c66a;
+  }
+
+  .past-chip {
+    background: var(--surface-raised);
+    border-color: var(--border);
+    color: var(--ink-soft);
   }
 
   // Estado de dados

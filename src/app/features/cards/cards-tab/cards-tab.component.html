@@ -46,11 +46,16 @@
       </button>
     </div>
     <div class="cards-toolbar-actions">
-      <button type="button" class="cards-toolbar-btn cards-toolbar-btn--close" *ngIf="isInvoicePastClosingDate && launchTotal > 0" [disabled]="isClosingInvoice" (click)="fecharFatura()">
+      <button type="button" class="cards-toolbar-btn cards-toolbar-btn--close" *ngIf="isInvoicePastClosingDate && pendingTotal > 0" [disabled]="isClosingInvoice" (click)="fecharFatura()">
         {{ isClosingInvoice ? 'Fechando...' : 'Fechar fatura' }}
       </button>
       <button type="button" class="cards-toolbar-btn cards-toolbar-btn--add" (click)="openLaunchModal()">+ Nova despesa</button>
     </div>
+  </div>
+
+  <div class="cards-toast" *ngIf="closeInvoiceFeedback" role="status" aria-live="polite">
+    <span class="cards-toast-icon" aria-hidden="true">✓</span>
+    <span>{{ closeInvoiceFeedback }}</span>
   </div>
 
   <!-- SCROLLABLE CONTENT -->

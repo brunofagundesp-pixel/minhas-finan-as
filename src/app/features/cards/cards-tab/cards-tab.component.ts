@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CardLaunch, CreditCard, FinanceApiService, LaunchRepeatMode } from '../../../core/services/finance-api.service';
 import { TagsService } from '../../../core/services/tags.service';
 import { forkJoin, of, Subscription } from 'rxjs';
@@ -83,7 +83,8 @@ export class CardsTabComponent implements OnInit, OnDestroy {
   pendingEditLaunch: CardLaunch | null = null;
   editScope: CardDeleteScope = 'single';
 
-  @Output() faturaFechada = new EventEmitter<{ amount: number; dueDate: string; description: string }>();
+  closeInvoiceFeedback: string | null = null;
+  private closeInvoiceFeedbackTimeout?: ReturnType<typeof setTimeout>;
   launchSearchTerm = '';
   launchRepeatFilter: 'all' | 'single' | 'installment' | 'fixed' = 'all';
   selectedLaunchFilterTags: string[] = [];
@@ -130,6 +131,9 @@ export class CardsTabComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.tagsSubscription?.unsubscribe();
+    if (this.closeInvoiceFeedbackTimeout) {
+      clearTimeout(this.closeInvoiceFeedbackTimeout);
+    }
   }
 
   get availableTagsForSelection(): LaunchTagCatalogItem[] {
@@ -554,14 +558,8 @@ export class CardsTabComponent implements OnInit, OnDestroy {
     this.launchError = null;
 
     const finish = (): void => {
-      const dueDate = getCardDueDateForInvoiceMonth(this.invoiceMonth, this.selectedCard!);
-      const yyyy = dueDate.getFullYear();
-      const mm = String(dueDate.getMonth() + 1).padStart(2, '0');
-      const dd = String(dueDate.getDate()).padStart(2, '0');
-      const dueDateStr = `${yyyy}-${mm}-${dd}`;
-      const description = `Fatura ${this.selectedCard!.name}`;
-      this.faturaFechada.emit({ amount: this.launchTotal, dueDate: dueDateStr, description });
       this.isClosingInvoice = false;
+      this.showCloseInvoiceFeedback('Fatura fechada. Lançamentos marcados como pagos.');
     };
 
     if (!targets.length) {
@@ -589,6 +587,16 @@ export class CardsTabComponent implements OnInit, OnDestroy {
         this.launchError = 'Não foi possivel fechar a fatura. Tente novamente.';
       }
     });
+  }
+
+  private showCloseInvoiceFeedback(message: string): void {
+    this.closeInvoiceFeedback = message;
+    if (this.closeInvoiceFeedbackTimeout) {
+      clearTimeout(this.closeInvoiceFeedbackTimeout);
+    }
+    this.closeInvoiceFeedbackTimeout = setTimeout(() => {
+      this.closeInvoiceFeedback = null;
+    }, 4000);
   }
 
   get cardInvoiceDays(): CardInvoiceDay[] {

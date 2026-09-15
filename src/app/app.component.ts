@@ -182,6 +182,8 @@ interface LaunchFormState {
   repeatMode: RepeatMode;
   installments: number;
   tags: string[];
+  /** Apenas para investimentos: true = já depositado (contabiliza). */
+  paid: boolean;
 }
 
 interface LaunchFiltersState {
@@ -466,7 +468,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     recurrenceKind: 'single',
     repeatMode: 'monthly',
     installments: 1,
-    tags: []
+    tags: [],
+    paid: true
   };
   launchAmountInput = '';
 
@@ -2515,7 +2518,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       return 'simplified-entry-status--paid';
     }
 
-    if (entry.type === 'expense' || entry.type === 'card') {
+    if (entry.type === 'expense' || entry.type === 'card' || entry.type === 'investment') {
       return 'simplified-entry-status--pending';
     }
 
@@ -2561,6 +2564,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
     if (this.isPayingEvent(event.id)) {
       return '...';
+    }
+
+    if (event.type === 'investment') {
+      return this.isEventPaid(event) ? 'Depositado' : 'Marcar como depositado';
     }
 
     return this.isEventPaid(event) ? 'Pago' : 'Marcar pago';
@@ -2942,11 +2949,19 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   canTogglePaid(event: FinancialEvent): boolean {
-    return event.type === 'expense';
+    return event.type === 'expense' || event.type === 'investment';
+  }
+
+  /**
+   * Investimentos legados (sem `paid`) contam como depositados, para não
+   * quebrar o histórico. Só `paid === false` significa "ainda planejado".
+   */
+  isInvestmentDeposited(event: FinancialEvent): boolean {
+    return event.paid !== false;
   }
 
   canWithdrawInvestment(event: FinancialEvent): boolean {
-    return event.type === 'investment' && !!event.id;
+    return event.type === 'investment' && !!event.id && this.isInvestmentDeposited(event);
   }
 
   private isInvestmentWithdrawalEvent(event: FinancialEvent): boolean {
@@ -2958,7 +2973,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   getInvestmentAvailableAmount(event: FinancialEvent): number {
-    if (!event.id) {
+    if (!event.id || !this.isInvestmentDeposited(event)) {
       return 0;
     }
 
@@ -3088,7 +3103,24 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   isEventPaid(event: FinancialEvent): boolean {
+    if (event.type === 'investment') {
+      return this.isInvestmentDeposited(event);
+    }
     return !!event.paid;
+  }
+
+  getEventPaymentStatusLabel(event: FinancialEvent): string {
+    if (event.type === 'investment') {
+      return this.isEventPaid(event) ? 'Depositado' : 'Planejado';
+    }
+    return this.isEventPaid(event) ? 'Pago' : 'Em aberto';
+  }
+
+  getEventPayActionLabel(event: FinancialEvent): string {
+    if (event.type === 'investment') {
+      return this.isEventPaid(event) ? '✓ Depositado' : '○ Marcar como depositado';
+    }
+    return this.isEventPaid(event) ? '✓ Pago' : '○ Marcar como pago';
   }
 
   isPayingEvent(eventId?: string): boolean {
@@ -3125,8 +3157,12 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
 
     const eventPaymentKey = this.getEventPaymentKey(monthKey, event);
-    const paid = !event.paid;
+    const currentlyPaid = event.type === 'investment' ? this.isInvestmentDeposited(event) : !!event.paid;
+    const paid = !currentlyPaid;
     const paidAt = paid ? this.getTodayInputDate() : undefined;
+    const isInvestment = event.type === 'investment';
+    const feedbackPaid = isInvestment ? 'Investimento marcado como depositado.' : 'Lançamento marcado como pago.';
+    const feedbackUnpaid = isInvestment ? 'Investimento marcado como planejado.' : 'Lançamento marcado como pendente.';
     const previousEvents = [...month.events];
     const previousOverrides = [...(month.seriesOverrides ?? [])];
     const storedEvent = event.id
@@ -3186,9 +3222,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.refreshActiveDayDetails();
     this.cdr.detectChanges();
 
-    this.entriesFeedback = paid
-      ? 'Lançamento marcado como pago.'
-      : 'Lançamento marcado como pendente.';
+    this.entriesFeedback = paid ? feedbackPaid : feedbackUnpaid;
     setTimeout(() => { this.entriesFeedback = ''; }, 3000);
 
     this.financeApi.updateMonth(month).subscribe({
@@ -3196,9 +3230,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         this.payingEventIds.delete(eventPaymentKey);
         this.refreshActiveDayDetails();
         this.cdr.detectChanges();
-        this.entriesFeedback = paid
-          ? 'Lançamento marcado como pago.'
-          : 'Lançamento marcado como pendente.';
+        this.entriesFeedback = paid ? feedbackPaid : feedbackUnpaid;
         setTimeout(() => { this.entriesFeedback = ''; }, 3000);
       },
       error: () => {
@@ -3534,6 +3566,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         : this.visibleMonths[0] ?? this.monthSummaries[0];
       this.twelveMonthYear = anchor?.year ?? new Date().getFullYear();
       this.ensureYearMonths(this.twelveMonthYear);
+      return;
+    }
+
+    if (mode === '3month') {
+      this.syncWindowToCurrentMonth();
     }
   }
 
@@ -3684,7 +3721,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       return;
     }
 
-    this.windowStartIndex = Math.floor(currentMonthIndex / this.windowSize) * this.windowSize;
+    this.syncWindowToCurrentMonth();
   }
 
   isCurrentMonth(month: MonthSummary): boolean {
@@ -3695,6 +3732,30 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
     const today = new Date();
     return definition.year === today.getFullYear() && definition.monthNumber === today.getMonth() + 1;
+  }
+
+  isFutureMonth(month: MonthSummary): boolean {
+    const definition = this.monthDefinitions.find((item) => item.key === month.key);
+    if (!definition) {
+      return false;
+    }
+
+    const today = new Date();
+    const currentIndex = today.getFullYear() * 12 + today.getMonth();
+    const monthIndex = definition.year * 12 + (definition.monthNumber - 1);
+    return monthIndex > currentIndex;
+  }
+
+  isPastMonth(month: MonthSummary): boolean {
+    const definition = this.monthDefinitions.find((item) => item.key === month.key);
+    if (!definition) {
+      return false;
+    }
+
+    const today = new Date();
+    const currentIndex = today.getFullYear() * 12 + today.getMonth();
+    const monthIndex = definition.year * 12 + (definition.monthNumber - 1);
+    return monthIndex < currentIndex;
   }
 
   isCurrentDay(month: MonthSummary, day: number): boolean {
@@ -3795,6 +3856,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       repeatMode: event.repeatMode ?? 'monthly',
       installments: event.seriesOccurrences ?? 1,
       tags: [...(event.tags ?? [])],
+      paid: false,
     };
     this.selectedExistingTag = '';
     this.syncLaunchAmountInput();
@@ -3826,31 +3888,6 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }, 0);
   }
 
-  onFaturaFechada(data: { amount: number; dueDate: string; description: string }): void {
-    this.setActiveTab('entries');
-    this.launchError = '';
-    this.dailyError = '';
-    this.entriesFeedback = '';
-    this.editingEventId = null;
-    this.editingSeriesId = null;
-    this.editingScope = null;
-    this.editingSourceMonthKey = null;
-    this.editingAnchorDay = null;
-    this.launchForm = {
-      type: 'expense',
-      amount: data.amount,
-      date: data.dueDate,
-      label: data.description,
-      recurrenceKind: 'single',
-      repeatMode: 'monthly',
-      installments: 1,
-      tags: []
-    };
-    this.selectedExistingTag = '';
-    this.syncLaunchAmountInput();
-    this.isLaunchFormOpen = true;
-  }
-
   openEditLaunchForm(monthKey: string, event: FinancialEvent, scope: EventActionScope): void {
     const month = this.monthDefinitions.find((item) => item.key === monthKey);
     if (!month || !event.id) {
@@ -3872,7 +3909,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       recurrenceKind: scope !== 'single' ? event.recurrenceKind ?? 'single' : 'single',
       repeatMode: scope !== 'single' ? event.repeatMode ?? 'monthly' : 'monthly',
       installments: scope !== 'single' ? event.seriesOccurrences ?? 1 : 1,
-      tags: event.tags ?? []
+      tags: event.tags ?? [],
+      paid: event.type === 'investment' ? this.isInvestmentDeposited(event) : false
     };
     this.selectedExistingTag = '';
     this.syncLaunchAmountInput();
@@ -4164,7 +4202,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       repeatMode,
       installments,
       seriesId,
-      this.launchForm.tags
+      this.launchForm.tags,
+      this.launchForm.type === 'investment' ? this.launchForm.paid : undefined
     );
 
     if (!touchedMonths.length) {
@@ -4330,6 +4369,18 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
 
     this.launchForm.installments = 1;
+
+    if (type === 'investment') {
+      this.launchForm.paid = this.isDateTodayOrPast(this.launchForm.date);
+    }
+  }
+
+  onLaunchDateChange(date: string): void {
+    this.launchForm.date = date;
+
+    if (!this.isEditingLaunch && this.launchForm.type === 'investment') {
+      this.launchForm.paid = this.isDateTodayOrPast(date);
+    }
   }
 
   onRecurrenceKindChange(kind: RecurrenceKind): void {
@@ -4995,8 +5046,17 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       recurrenceKind: 'single',
       repeatMode: 'monthly',
       installments: 1,
-      tags: []
+      tags: [],
+      paid: true
     };
+  }
+
+  private isDateTodayOrPast(dateInput: string): boolean {
+    if (!dateInput) {
+      return true;
+    }
+    const today = this.getTodayInputDate();
+    return dateInput <= today;
   }
 
   private createEmptyDailyForm(effectiveDate = this.getTodayInputDate()): DailyFormState {
@@ -5510,7 +5570,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     repeatMode: RepeatMode,
     installments: number,
     forcedSeriesId?: string,
-    tags?: string[]
+    tags?: string[],
+    paid?: boolean
   ): MonthDefinition[] {
     const touched = new Map<string, MonthDefinition>();
     const startIndex = this.findMonthIndex(startDate.getFullYear(), startDate.getMonth() + 1);
@@ -5524,7 +5585,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const day = startDate.getDate();
 
     if (recurrenceKind === 'single') {
-      this.pushEventToMonth(this.monthDefinitions[startIndex], this.createEvent(day, label, amount, type, undefined, undefined, undefined, undefined, tags), touched);
+      this.pushEventToMonth(this.monthDefinitions[startIndex], this.createEvent(day, label, amount, type, undefined, undefined, undefined, undefined, tags, paid), touched);
       return Array.from(touched.values());
     }
 
@@ -5533,7 +5594,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     if (repeatMode === 'monthly' && type !== 'daily') {
       this.pushEventToMonth(
         this.monthDefinitions[startIndex],
-        this.createEvent(day, label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags),
+        this.createEvent(day, label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags, paid),
         touched
       );
       return Array.from(touched.values());
@@ -5550,7 +5611,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       if (monthIndex >= 0) {
         this.pushEventToMonth(
           this.monthDefinitions[monthIndex],
-          this.createEvent(cursor.getDate(), label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags),
+          this.createEvent(cursor.getDate(), label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags, paid),
           touched
         );
 
@@ -5812,10 +5873,17 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       (month) => month.year === now.getFullYear() && month.monthNumber === (now.getMonth() + 1)
     );
 
+    // Ancora a janela no mês atual (1ª coluna) em vez de alinhar em blocos de 3,
+    // para que os meses seguintes apareçam imediatamente.
     const safeIndex = currentIndex >= 0 ? currentIndex : 0;
-    this.windowStartIndex = Math.floor(safeIndex / this.windowSize) * this.windowSize;
+    this.windowStartIndex = safeIndex;
     this.customStartIndex = safeIndex;
-    this.customEndIndex = Math.min(safeIndex + 2, Math.max(this.monthDefinitions.length - 1, 0));
+    this.customEndIndex = Math.min(safeIndex + this.windowSize - 1, Math.max(this.monthDefinitions.length - 1, 0));
+
+    const missingFutureMonths = this.windowSize - (this.monthDefinitions.length - safeIndex);
+    if (missingFutureMonths > 0) {
+      this.ensureFutureMonths(missingFutureMonths);
+    }
   }
 
   private getOnboardingStorageKey(uid = this.currentUserId ?? 'guest'): string {
@@ -6023,7 +6091,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     recurrenceKind?: RecurrenceKind,
     repeatMode?: RepeatMode,
     seriesOccurrences?: number | null,
-    tags?: string[]
+    tags?: string[],
+    paid?: boolean
   ): FinancialEvent {
     return {
       id: this.generateEventId(),
@@ -6035,7 +6104,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       label,
       amount,
       type,
-      tags: tags && tags.length > 0 ? tags : undefined
+      tags: tags && tags.length > 0 ? tags : undefined,
+      paid: type === 'investment' ? (paid ?? true) : undefined
     };
   }
 
@@ -6129,7 +6199,9 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const isExpense = event.type === 'expense';
     const statusLabel = isExpense
       ? (this.isEventPaid(event) ? 'Pago' : 'Em aberto')
-      : (event.type === 'income' ? 'Previsto' : 'Planejado');
+      : (event.type === 'income'
+        ? 'Previsto'
+        : (event.type === 'investment' ? (this.isEventPaid(event) ? 'Depositado' : 'Planejado') : 'Planejado'));
 
     return {
       key: event.id ?? `${month.key}-${day.day}-${event.type}-${index}`,
@@ -6691,7 +6763,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         continue;
       }
 
-      const invoiceMonth = this.getCardInvoiceMonthForDate(launch.date, card);
+      const invoiceMonth = this.getLaunchInvoiceMonth(launch, card);
       const dueDate = this.getDueDateForInvoiceMonth(invoiceMonth, card);
       const dueDay = dueDate.getDate();
       const monthKey = this.getYearMonthKey(dueDate.getFullYear(), dueDate.getMonth() + 1);
@@ -6730,6 +6802,25 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     if (result) return result;
     const today = new Date();
     return { year: today.getFullYear(), month: today.getMonth() + 1 };
+  }
+
+  /**
+   * Mês da fatura de um lançamento do cartão. Respeita o `invoiceMonthRef`
+   * escolhido pelo usuário (igual à aba Cartões e ao budget-calculator);
+   * sem ele, cai para o mês derivado da data.
+   */
+  private getLaunchInvoiceMonth(launch: CardLaunch, card: CreditCard): { year: number; month: number } {
+    if (launch.invoiceMonthRef) {
+      const match = /^(\d{4})-(\d{2})$/.exec(launch.invoiceMonthRef);
+      if (match) {
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        if (year && month >= 1 && month <= 12) {
+          return { year, month };
+        }
+      }
+    }
+    return this.getCardInvoiceMonthForDate(launch.date, card);
   }
 
   private getDueDateForInvoiceMonth(invoiceMonth: { year: number; month: number }, card: CreditCard): Date {

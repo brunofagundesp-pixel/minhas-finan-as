@@ -2,6 +2,14 @@
   <div class="investment-toolbar">
     <h2>Investimentos</h2>
     <div class="investment-toolbar-right">
+      <button
+        type="button"
+        class="investment-withdraw-btn"
+        *ngIf="hasWithdrawableInvestments"
+        (click)="openWithdrawalModal()"
+      >
+        Resgatar
+      </button>
       <div class="investment-year-nav">
         <button type="button" class="investment-nav-arrow" (click)="goToPreviousYear()" [disabled]="!canGoPreviousYear" aria-label="Ano anterior">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -15,6 +23,7 @@
   </div>
 
   <p class="investment-error" *ngIf="errorMessage">{{ errorMessage }}</p>
+  <p class="investment-feedback" *ngIf="withdrawalFeedback">{{ withdrawalFeedback }}</p>
 
   <ng-container *ngIf="isLoading; else investmentsContent">
     <div class="investment-content">
@@ -219,4 +228,79 @@
     </ng-template>
     </div><!-- /.investment-content -->
   </ng-template>
+
+  <div
+    class="investment-withdrawal-modal"
+    *ngIf="isWithdrawalModalOpen"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Registrar resgate de investimento"
+  >
+    <div class="investment-withdrawal-backdrop" (click)="closeWithdrawalModal()"></div>
+
+    <form class="investment-withdrawal-card" (ngSubmit)="submitWithdrawal()">
+      <header class="investment-withdrawal-head">
+        <h3>Resgatar investimento</h3>
+        <button type="button" class="investment-withdrawal-close" (click)="closeWithdrawalModal()" aria-label="Fechar">×</button>
+      </header>
+
+      <p class="investment-withdrawal-text">
+        Escolha de qual objetivo o valor vai sair. O resgate volta para o caixa sem alterar o lançamento original.
+      </p>
+
+      <label class="investment-withdrawal-field">
+        Objetivo
+        <select name="withdrawalGoal" [(ngModel)]="selectedWithdrawalGoalId" (ngModelChange)="onWithdrawalGoalChange()">
+          <option *ngFor="let goal of withdrawalGoals" [ngValue]="goal.id" [disabled]="goal.available <= 0">
+            {{ goal.name }} · disponível {{ formatCurrency(goal.available) }}
+          </option>
+        </select>
+      </label>
+
+      <div class="investment-withdrawal-preview" *ngIf="selectedWithdrawalGoal as goal">
+        <div class="investment-withdrawal-preview__head">
+          <span>{{ goal.name }}</span>
+          <strong>{{ formatCurrency(goal.available) }}</strong>
+        </div>
+        <div class="investment-withdrawal-preview__meta">
+          <span>Investido: {{ formatCurrency(goal.invested) }}</span>
+          <span>Já resgatado: {{ formatCurrency(goal.withdrawn) }}</span>
+          <span>Disponível: {{ formatCurrency(goal.available) }}</span>
+        </div>
+      </div>
+
+      <p class="investment-withdrawal-hint">
+        O valor será retirado do aporte com maior saldo disponível deste objetivo.
+      </p>
+
+      <div class="investment-withdrawal-fields">
+        <label class="investment-withdrawal-field">
+          Valor do resgate
+          <input
+            type="text"
+            name="withdrawalAmount"
+            [ngModel]="withdrawalAmountInput"
+            (ngModelChange)="onWithdrawalAmountInputChange($event)"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="0,00"
+          />
+        </label>
+
+        <label class="investment-withdrawal-field">
+          Data do resgate
+          <input type="date" name="withdrawalDate" [(ngModel)]="withdrawalDate" />
+        </label>
+      </div>
+
+      <p class="investment-withdrawal-error" *ngIf="withdrawalError">{{ withdrawalError }}</p>
+
+      <div class="investment-withdrawal-actions">
+        <button type="button" class="investment-withdrawal-btn investment-withdrawal-btn--ghost" (click)="closeWithdrawalModal()" [disabled]="isSavingWithdrawal">Cancelar</button>
+        <button type="submit" class="investment-withdrawal-btn investment-withdrawal-btn--primary" [disabled]="isSavingWithdrawal">
+          {{ isSavingWithdrawal ? 'Salvando...' : 'Registrar resgate' }}
+        </button>
+      </div>
+    </form>
+  </div>
 </section>

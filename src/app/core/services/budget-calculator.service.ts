@@ -388,7 +388,7 @@ export class BudgetCalculatorService {
     for (const monthDef of monthDefs) {
       for (const ev of monthDef.events ?? []) {
         if (ev.type === 'investment') {
-          if (ev.suppressed === true || !this.eventMatchesTag(ev, tagKey)) {
+          if (ev.suppressed === true || ev.paid === false || !this.eventMatchesTag(ev, tagKey)) {
             continue;
           }
           total += this.absAmount(ev.amount);

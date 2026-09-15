@@ -76,6 +76,24 @@
   text-align: center;
 }
 
+.investment-withdraw-btn {
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #1f5cc2;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+}
+
 /* ── CONTENT ──────────────────────────────────────────────────────── */
 .investment-content {
   flex: 1;
@@ -92,6 +110,15 @@
   background: rgba(227, 81, 110, 0.12);
   color: var(--danger);
   margin: 0;
+}
+
+.investment-feedback {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(15, 159, 120, 0.12);
+  color: #0f7a5c;
+  margin: 0;
+  font-weight: 600;
 }
 
 .investment-empty {
@@ -569,6 +596,198 @@
   font-weight: 700;
 }
 
+/* ── MODAL DE RESGATE ─────────────────────────────────────────────── */
+.investment-withdrawal-modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 240;
+  padding: 12px;
+  padding-bottom: max(12px, calc(var(--keyboard-h, 0px) + 12px));
+  overflow: hidden;
+}
+
+.investment-withdrawal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(19, 28, 41, 0.46);
+}
+
+.investment-withdrawal-card {
+  position: relative;
+  z-index: 1;
+  width: min(590px, calc(100% - 24px));
+  min-height: min(540px, calc(var(--vvh, 100dvh) - 24px));
+  max-height: calc(var(--vvh, 100dvh) - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 30px;
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  border-radius: 16px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dbe2ec);
+  box-shadow: 0 24px 48px rgba(19, 28, 41, 0.24);
+}
+
+.investment-withdrawal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  h3 {
+    margin: 0;
+    font-size: 1.35rem;
+    color: var(--ink-strong);
+  }
+}
+
+.investment-withdrawal-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(148, 161, 198, 0.16);
+  }
+}
+
+.investment-withdrawal-text {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.investment-withdrawal-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  opacity: 0.85;
+}
+
+.investment-withdrawal-field {
+  display: grid;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+
+  select,
+  input {
+    height: 48px;
+    border: 1px solid #d4dae5;
+    border-radius: 10px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 1rem;
+    color: var(--ink-strong);
+    background: #f8fafd;
+
+    &:focus {
+      outline: none;
+      border-color: #b8c8e6;
+      background: #ffffff;
+    }
+  }
+}
+
+.investment-withdrawal-preview {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #dbe2ec);
+  border-left: 4px solid #2d6cdf;
+  background: var(--surface-raised, #f7f9fc);
+}
+
+.investment-withdrawal-preview__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+
+  span {
+    color: var(--ink-strong);
+    font-weight: 600;
+    font-size: 1.02rem;
+  }
+
+  strong {
+    color: var(--ink-strong);
+    font-size: 1.2rem;
+  }
+}
+
+.investment-withdrawal-preview__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.investment-withdrawal-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.investment-withdrawal-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(227, 81, 110, 0.12);
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.investment-withdrawal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.investment-withdrawal-btn {
+  height: 44px;
+  border-radius: 10px;
+  padding: 0 22px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  &--ghost {
+    border: 1px solid #d4dae5;
+    background: #f4f7fb;
+    color: #5d6979;
+  }
+
+  &--primary {
+    border: 0;
+    background: #1f5cc2;
+    color: #ffffff;
+  }
+}
+
 :host-context(body.dark) {
   .investment-goals,
   .investment-emergency,
@@ -703,6 +922,38 @@
   .investment-rate--low {
     color: #fba2b2 !important;
   }
+
+  .investment-feedback {
+    background: rgba(58, 196, 150, 0.16);
+    color: #6ddfb6;
+  }
+
+  .investment-withdrawal-card {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+
+  .investment-withdrawal-field select,
+  .investment-withdrawal-field input {
+    background: var(--surface-raised);
+    border-color: var(--border);
+    color: var(--ink-strong);
+
+    &:focus {
+      background: var(--surface);
+    }
+  }
+
+  .investment-withdrawal-preview {
+    background: var(--surface-raised);
+    border-color: var(--border);
+  }
+
+  .investment-withdrawal-btn--ghost {
+    background: var(--surface-raised);
+    border-color: var(--border);
+    color: var(--ink-soft);
+  }
 }
 
 @media (max-width: 900px) {
@@ -738,5 +989,9 @@
   .investment-table-head span:first-child,
   .investment-table-row strong {
     grid-column: 1 / -1;
+  }
+
+  .investment-withdrawal-fields {
+    grid-template-columns: 1fr;
   }
 }
