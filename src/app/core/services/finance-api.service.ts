@@ -151,8 +151,50 @@ export class FinanceApiService {
           )
           .valueChanges({ idField: 'id' });
       }),
-      map(months => months.sort((a, b) => (a.year - b.year) || (a.monthNumber - b.monthNumber)))
+      map(months => this.consolidateMonths(months).sort((a, b) => (a.year - b.year) || (a.monthNumber - b.monthNumber)))
     );
+  }
+
+  /**
+   * Consolida meses duplicados (mesmo ano/mês com documentos distintos) em um
+   * único registro, mesclando os eventos por `id`. Evita que lançamentos
+   * (ex.: resgates de investimento) fiquem "órfãos" num documento que o ledger
+   * descarta. Mantém o documento com mais eventos como base (mesma regra do
+   * ledger em `app.component.ts`).
+   */
+  private consolidateMonths(months: MonthDefinition[]): MonthDefinition[] {
+    const byKey = new Map<string, MonthDefinition>();
+    const order: string[] = [];
+
+    for (const month of months) {
+      const key = `${month.year}-${String(month.monthNumber).padStart(2, '0')}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, month);
+        order.push(key);
+        continue;
+      }
+
+      const existingCount = existing.events?.length ?? 0;
+      const monthCount = month.events?.length ?? 0;
+      const base = existingCount >= monthCount ? existing : month;
+      const other = base === existing ? month : existing;
+
+      const seen = new Set<string>();
+      const merged: FinancialEvent[] = [];
+      for (const event of [...(base.events ?? []), ...(other.events ?? [])]) {
+        const eventKey = event.id ?? JSON.stringify(event);
+        if (seen.has(eventKey)) {
+          continue;
+        }
+        seen.add(eventKey);
+        merged.push(event);
+      }
+
+      byKey.set(key, { ...base, events: merged });
+    }
+
+    return order.map((key) => byKey.get(key) as MonthDefinition);
   }
 
   updateMonth(month: MonthDefinition): Observable<MonthDefinition> {

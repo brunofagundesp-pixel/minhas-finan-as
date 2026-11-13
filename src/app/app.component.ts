@@ -50,6 +50,11 @@ interface PendingInvestmentWithdrawal {
   withdrawnAmount: number;
 }
 
+interface PendingPaymentAction {
+  monthKey: string;
+  event: FinancialEvent;
+}
+
 interface RecurrencePreview {
   occurrences: number;
   firstMonthIndex: number;
@@ -456,6 +461,9 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   pendingEventAction: PendingEventAction | null = null;
   pendingDeleteConfirmation: PendingDeleteConfirmation | null = null;
   pendingInvestmentWithdrawal: PendingInvestmentWithdrawal | null = null;
+  pendingPaymentAction: PendingPaymentAction | null = null;
+  paymentDate = '';
+  paymentUseOriginalDate = false;
   launchError = '';
   dailyError = '';
   investmentWithdrawalError = '';
@@ -3156,10 +3164,65 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       return;
     }
 
-    const eventPaymentKey = this.getEventPaymentKey(monthKey, event);
     const currentlyPaid = event.type === 'investment' ? this.isInvestmentDeposited(event) : !!event.paid;
-    const paid = !currentlyPaid;
-    const paidAt = paid ? this.getTodayInputDate() : undefined;
+
+    if (currentlyPaid) {
+      this.persistEventPaid(monthKey, event, false, undefined);
+      return;
+    }
+
+    this.pendingPaymentAction = { monthKey, event };
+    this.paymentDate = this.getTodayInputDate();
+    this.paymentUseOriginalDate = false;
+  }
+
+  closeEventPaymentPrompt(): void {
+    this.pendingPaymentAction = null;
+    this.paymentDate = '';
+    this.paymentUseOriginalDate = false;
+  }
+
+  getPendingPaymentOriginalDate(): string {
+    const action = this.pendingPaymentAction;
+    if (!action) {
+      return this.getTodayInputDate();
+    }
+
+    const month = this.monthDefinitions.find((item) => item.key === action.monthKey);
+    return month
+      ? this.toInputDate(month.year, month.monthNumber, action.event.day)
+      : this.getTodayInputDate();
+  }
+
+  getPendingPaymentOriginalDateLabel(): string {
+    return this.formatDateLabel(new Date(`${this.getPendingPaymentOriginalDate()}T00:00:00`));
+  }
+
+  confirmEventPayment(): void {
+    const action = this.pendingPaymentAction;
+    if (!action) {
+      return;
+    }
+
+    if (!this.paymentUseOriginalDate && !this.paymentDate) {
+      return;
+    }
+
+    const paidAt = this.paymentUseOriginalDate
+      ? this.getPendingPaymentOriginalDate()
+      : this.paymentDate;
+
+    this.pendingPaymentAction = null;
+    this.persistEventPaid(action.monthKey, action.event, true, paidAt);
+  }
+
+  private persistEventPaid(monthKey: string, event: FinancialEvent, paid: boolean, paidAt: string | undefined): void {
+    const month = this.monthDefinitions.find((item) => item.key === monthKey);
+    if (!month) {
+      return;
+    }
+
+    const eventPaymentKey = this.getEventPaymentKey(monthKey, event);
     const isInvestment = event.type === 'investment';
     const feedbackPaid = isInvestment ? 'Investimento marcado como depositado.' : 'Lançamento marcado como pago.';
     const feedbackUnpaid = isInvestment ? 'Investimento marcado como planejado.' : 'Lançamento marcado como pendente.';
@@ -5448,6 +5511,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
 
     this.syncTagCatalogWithEvents();
+    this.dailyAutoSkip.catchUpOntem();
     this.isLoading = false;
   }
 

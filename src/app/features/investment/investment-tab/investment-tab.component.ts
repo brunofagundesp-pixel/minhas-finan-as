@@ -1,11 +1,12 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { Subscription, combineLatest } from 'rxjs';
+import { Observable, Subscription, combineLatest, forkJoin } from 'rxjs';
 
 import { Budget } from '../../../core/models/budget.model';
-import { normalizeTagName } from '../../../core/models/tag.model';
+import { normalizeTagName, normalizeTagLabel, TagCatalogItem } from '../../../core/models/tag.model';
 import { BudgetCalculatorService, BudgetProgress } from '../../../core/services/budget-calculator.service';
 import { BudgetsService } from '../../../core/services/budgets.service';
-import { FinanceApiService, FinancialEvent, MonthDefinition } from '../../../core/services/finance-api.service';
+import { FinanceApiService, FinancialEvent, MonthDefinition, RecurrenceKind, SeriesDefinition } from '../../../core/services/finance-api.service';
+import { TagsService } from '../../../core/services/tags.service';
 
 interface InvestmentMonthSummary {
   key: string;
@@ -70,6 +71,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
   }
   readonly savingsTargetPercent = 20;
   readonly emergencyTargetMonths = 6;
+  readonly savingsBarCeiling = 40;
 
   private readonly today = new Date();
   private readonly currentYear = this.today.getFullYear();
@@ -100,13 +102,36 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
   withdrawalFeedback = '';
   isSavingWithdrawal = false;
 
+  contributionAmountInput = '';
+  contributionAmount: number | null = null;
+  contributionDescription = 'Aporte mensal';
+  contributionStartDate = '';
+  contributionRecurrenceKind: RecurrenceKind = 'single';
+  contributionInstallments = 12;
+  contributionTag = '';
+  availableTags: TagCatalogItem[] = [];
+  isCreatingContributionTag = false;
+  newContributionTagInput = '';
+  isSavingContribution = false;
+  contributionError = '';
+  contributionFeedback = '';
+  collapsedSections = new Set<string>();
+
   constructor(
     private readonly financeApi: FinanceApiService,
     private readonly budgetsService: BudgetsService,
-    private readonly calculator: BudgetCalculatorService
+    private readonly calculator: BudgetCalculatorService,
+    private readonly tagsService: TagsService
   ) {}
 
   ngOnInit(): void {
+    this.contributionStartDate = this.getTodayInputDate();
+    this.subscription.add(
+      this.tagsService.tags$.subscribe((tags) => {
+        this.availableTags = tags;
+      })
+    );
+
     this.subscription.add(
       combineLatest([
         this.financeApi.getMonths(),
@@ -264,6 +289,14 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
     return this.currentMonthSummary.income;
   }
 
+  get projectedTwentyPercent(): number {
+    return Number((this.currentMonthIncome * 0.2).toFixed(2));
+  }
+
+  get projectedThirtyPercent(): number {
+    return Number((this.currentMonthIncome * 0.3).toFixed(2));
+  }
+
   get currentMonthSavingsGap(): number | null {
     if (this.currentMonthIncome <= 0) {
       return null;
@@ -327,6 +360,145 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   getEmergencyProgressWidth(): string {
     return `${(this.emergencyProgress * 100).toFixed(1)}%`;
+  }
+
+  get registeredMonthsCount(): number {
+    return this.allMonthSummaries.filter((summary) => summary.income || summary.investment).length;
+  }
+
+  get averageMonthlyInvestment(): number {
+    const months = this.allMonthSummaries.filter((summary) => summary.investment > 0);
+    if (!months.length) {
+      return 0;
+    }
+
+    return months.reduce((sum, summary) => sum + summary.investment, 0) / months.length;
+  }
+
+  get currentMonthInvestmentTrend(): 'up' | 'down' | 'flat' | 'none' {
+    const average = this.averageMonthlyInvestment;
+    if (average <= 0) {
+      return 'none';
+    }
+    if (this.currentMonthInvestment > average) {
+      return 'up';
+    }
+    if (this.currentMonthInvestment < average) {
+      return 'down';
+    }
+    return 'flat';
+  }
+
+  get currentMonthInvestmentTrendLabel(): string {
+    switch (this.currentMonthInvestmentTrend) {
+      case 'up':
+        return 'Acima da média';
+      case 'down':
+        return 'Abaixo da média';
+      case 'flat':
+        return 'Na média';
+      default:
+        return 'Sem média ainda';
+    }
+  }
+
+  get currentSavingsStatus(): 'good' | 'warning' | 'low' | 'neutral' {
+    return this.getSavingsStatus(this.currentMonthSavingsRate);
+  }
+
+  get currentSavingsStatusLabel(): string {
+    return this.getSavingsStatusLabel(this.currentMonthSavingsRate);
+  }
+
+  get savingsTargetMarkerLeft(): string {
+    return `${((this.savingsTargetPercent / this.savingsBarCeiling) * 100).toFixed(1)}%`;
+  }
+
+  getSavingsStatus(rate: number | null): 'good' | 'warning' | 'low' | 'neutral' {
+    if (rate === null || !Number.isFinite(rate)) {
+      return 'neutral';
+    }
+    if (rate >= this.savingsTargetPercent) {
+      return 'good';
+    }
+    if (rate >= 10) {
+      return 'warning';
+    }
+    return 'low';
+  }
+
+  getSavingsStatusLabel(rate: number | null): string {
+    switch (this.getSavingsStatus(rate)) {
+      case 'good':
+        return 'Meta atingida';
+      case 'warning':
+        return 'Faixa mínima';
+      case 'low':
+        return 'Abaixo da meta';
+      default:
+        return 'Sem dados';
+    }
+  }
+
+  getSavingsProgressWidth(rate: number | null): string {
+    if (rate === null || !Number.isFinite(rate)) {
+      return '0%';
+    }
+
+    const ratio = Math.min(1, Math.max(0, rate / this.savingsBarCeiling));
+    return `${(ratio * 100).toFixed(1)}%`;
+  }
+
+  get emergencySuggestionLabel(): string {
+    switch (this.emergencySuggestionTone) {
+      case 'good':
+        return 'Saudável';
+      case 'warning':
+        return 'Em evolução';
+      case 'risk':
+        return 'Atenção';
+      default:
+        return 'Sem dados';
+    }
+  }
+
+  get emergencyRingColor(): string {
+    switch (this.emergencySuggestionTone) {
+      case 'good':
+        return '#0f9f78';
+      case 'warning':
+        return '#d97706';
+      case 'risk':
+        return '#e3516e';
+      default:
+        return '#2d6cdf';
+    }
+  }
+
+  getEmergencyRingBackground(): string {
+    const percent = Math.max(0, Math.min(100, this.emergencyProgress * 100));
+    const track = 'rgba(148, 161, 198, 0.28)';
+    return `conic-gradient(${this.emergencyRingColor} 0% ${percent}%, ${track} ${percent}% 100%)`;
+  }
+
+  get historyMaxValue(): number {
+    return this.monthSummaries.reduce(
+      (max, summary) => Math.max(max, summary.income, summary.investment),
+      0
+    );
+  }
+
+  getHistoryBarWidth(value: number): string {
+    const max = this.historyMaxValue;
+    if (max <= 0) {
+      return '0%';
+    }
+
+    return `${((Math.max(0, value) / max) * 100).toFixed(1)}%`;
+  }
+
+  getGoalRemaining(progress: BudgetProgress): number {
+    return Math.max(0, progress.budget.amount - progress.spent);
   }
 
   get withdrawalGoals(): InvestmentWithdrawalGoal[] {
@@ -444,6 +616,160 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
         targetMonth.events = previousEvents;
         this.isSavingWithdrawal = false;
         this.withdrawalError = 'Não foi possível registrar o resgate no backend.';
+      }
+    });
+  }
+
+  isSectionCollapsed(key: string): boolean {
+    return this.collapsedSections.has(key);
+  }
+
+  toggleSection(key: string): void {
+    if (this.collapsedSections.has(key)) {
+      this.collapsedSections.delete(key);
+    } else {
+      this.collapsedSections.add(key);
+    }
+  }
+
+  onContributionAmountInputChange(rawValue: string): void {
+    const masked = this.maskCurrencyFromDigits(rawValue);
+    this.contributionAmountInput = masked.display;
+    this.contributionAmount = masked.amount;
+  }
+
+  setContributionRecurrence(kind: RecurrenceKind): void {
+    this.contributionRecurrenceKind = kind;
+    const installments = Number(this.contributionInstallments);
+    if (kind === 'installment' && (!Number.isInteger(installments) || installments < 1)) {
+      this.contributionInstallments = 12;
+    }
+  }
+
+  startCreatingContributionTag(): void {
+    this.isCreatingContributionTag = true;
+    this.newContributionTagInput = '';
+  }
+
+  cancelCreatingContributionTag(): void {
+    this.isCreatingContributionTag = false;
+    this.newContributionTagInput = '';
+  }
+
+  async confirmCreatingContributionTag(): Promise<void> {
+    const label = normalizeTagLabel(this.newContributionTagInput);
+    if (!label) {
+      return;
+    }
+
+    await this.tagsService.upsert({ name: label, color: '' });
+    this.contributionTag = label;
+    this.newContributionTagInput = '';
+    this.isCreatingContributionTag = false;
+  }
+
+  submitContribution(): void {
+    if (this.isSavingContribution) {
+      return;
+    }
+
+    this.contributionError = '';
+
+    const amount = this.contributionAmount;
+    if (amount === null || Number.isNaN(amount) || amount <= 0) {
+      this.contributionError = 'Informe um valor válido para o aporte.';
+      return;
+    }
+
+    if (!this.contributionStartDate) {
+      this.contributionError = 'Informe a data do primeiro aporte.';
+      return;
+    }
+
+    const parsedDate = new Date(`${this.contributionStartDate}T00:00:00`);
+    if (Number.isNaN(parsedDate.getTime())) {
+      this.contributionError = 'Data inválida para o aporte.';
+      return;
+    }
+
+    const recurrenceKind = this.contributionRecurrenceKind;
+    const installments = recurrenceKind === 'installment' ? Number(this.contributionInstallments) : 1;
+    if (recurrenceKind === 'installment' && (!Number.isInteger(installments) || installments < 1)) {
+      this.contributionError = 'Informe uma quantidade de parcelas válida.';
+      return;
+    }
+
+    const amountRounded = Number(amount.toFixed(2));
+    const label = normalizeTagLabel(this.contributionDescription) || 'Aporte mensal';
+    const tags = this.contributionTag ? [this.contributionTag] : undefined;
+    const day = parsedDate.getDate();
+    const seriesId = recurrenceKind !== 'single' ? this.generateEventId() : undefined;
+    const seriesOccurrences = recurrenceKind === 'installment' ? installments : null;
+
+    const targetMonths = this.buildContributionMonths(parsedDate, recurrenceKind, installments);
+    if (!targetMonths.length) {
+      this.contributionError = 'Não foi possível encontrar os meses do aporte.';
+      return;
+    }
+
+    const previousSnapshots = targetMonths.map((month) => ({ month, events: [...month.events] }));
+
+    for (const month of targetMonths) {
+      const event: FinancialEvent = {
+        id: this.generateEventId(),
+        day,
+        label,
+        amount: amountRounded,
+        type: 'investment',
+        tags,
+        seriesId,
+        recurrenceKind,
+        repeatMode: seriesId ? 'monthly' : undefined,
+        seriesOccurrences: seriesId ? seriesOccurrences : undefined,
+        paid: true
+      };
+      month.events = [...month.events, event];
+    }
+
+    this.isSavingContribution = true;
+
+    const saveOps: Observable<unknown>[] = targetMonths.map((month) => this.financeApi.updateMonth(month));
+
+    if (seriesId) {
+      const monthKey = `${parsedDate.getFullYear()}-${String(parsedDate.getMonth() + 1).padStart(2, '0')}`;
+      const now = new Date().toISOString();
+      const series: SeriesDefinition = {
+        id: seriesId,
+        label,
+        amount: amountRounded,
+        type: 'investment',
+        day,
+        repeatMode: 'monthly',
+        recurrenceKind,
+        seriesOccurrences,
+        tags: tags?.length ? tags : undefined,
+        isActive: true,
+        createdInMonthKey: monthKey,
+        createdAt: now,
+        updatedAt: now
+      };
+      saveOps.push(this.financeApi.saveSeries(series));
+    }
+
+    forkJoin(saveOps).subscribe({
+      next: () => {
+        this.isSavingContribution = false;
+        this.contributionFeedback = `Aporte de ${this.formatCurrency(amountRounded)} registrado.`;
+        this.contributionAmountInput = '';
+        this.contributionAmount = null;
+        setTimeout(() => { this.contributionFeedback = ''; }, 4000);
+      },
+      error: () => {
+        for (const { month, events } of previousSnapshots) {
+          month.events = events;
+        }
+        this.isSavingContribution = false;
+        this.contributionError = 'Não foi possível registrar o aporte.';
       }
     });
   }
@@ -864,6 +1190,55 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
     );
 
     return created;
+  }
+
+  private buildContributionMonths(
+    startDate: Date,
+    recurrenceKind: RecurrenceKind,
+    installments: number
+  ): MonthDefinition[] {
+    if (recurrenceKind === 'single') {
+      const month = this.ensureMonthForDate(startDate);
+      return month ? [month] : [];
+    }
+
+    if (recurrenceKind === 'installment') {
+      const count = Math.max(1, installments);
+      const months: MonthDefinition[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const cursor = new Date(startDate);
+        cursor.setMonth(cursor.getMonth() + i);
+        const month = this.ensureMonthForDate(cursor);
+        if (month) {
+          months.push(month);
+        }
+      }
+      return months;
+    }
+
+    // Fixo: cria eventos do mês inicial até o último mês carregado.
+    const months: MonthDefinition[] = [];
+    const last = this.monthDefinitions.length
+      ? this.monthDefinitions[this.monthDefinitions.length - 1]
+      : null;
+    if (!last) {
+      const month = this.ensureMonthForDate(startDate);
+      return month ? [month] : [];
+    }
+
+    const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+    while (
+      cursor.getFullYear() < last.year ||
+      (cursor.getFullYear() === last.year && cursor.getMonth() + 1 <= last.monthNumber)
+    ) {
+      const month = this.ensureMonthForDate(cursor);
+      if (month) {
+        months.push(month);
+      }
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    return months;
   }
 
   private generateEventId(): string {

@@ -4,24 +4,24 @@ import { Observable } from 'rxjs';
 import { FinanceApiService, FinancialEvent, MonthDefinition } from './finance-api.service';
 
 /**
- * Service responsável por "fechar" automaticamente o dia anterior quando o
- * relógio cruza a meia-noite. Regra:
+ * Service responsável por "fechar" automaticamente o dia anterior. Regra:
  *
  *   Se o dia que acabou de passar não recebeu NENHUM lançamento manual de
- *   diário (nada do tipo `daily` cadastrado para aquele dia), assume-se que
- *   o usuário não gastou nada — e marcamos um `dailyOccurrenceAction: 'skip'`
- *   para cada série diária ativa, zerando o custo daquele dia.
+ *   diário (diária avulsa, override ou skip), assume-se que o usuário não
+ *   gastou nada — e marcamos o placeholder da série diária fixa daquele dia
+ *   com `dailyOccurrenceAction: 'skip'`, zerando o custo do dia.
  *
  * Observações:
- * - Só roda enquanto o app está aberto (não há cron/back-end).
- * - Limite: considera apenas séries com âncora dentro dos meses carregados em
- *   memória. Casos cross-month muito antigos podem não ser detectados (raro).
- * - Idempotente: se já existe qualquer evento de diário no dia, não faz nada.
+ * - O relógio só roda enquanto o app está aberto (não há cron/back-end). Por
+ *   isso, ao abrir o app, `catchUpOntem` processa o dia anterior para cobrir
+ *   viradas que aconteceram com o app fechado.
+ * - Idempotente: dias com movimentação manual ou já pulados não são alterados.
  */
 @Injectable({ providedIn: 'root' })
 export class DailyAutoSkipService implements OnDestroy {
   private timerHandle?: ReturnType<typeof setInterval>;
   private lastSeenDateKey?: string;
+  private catchUpDoneKey?: string;
   private getMonths?: () => MonthDefinition[];
 
   /** Intervalo de checagem em ms (default: 60s). */
@@ -59,6 +59,29 @@ export class DailyAutoSkipService implements OnDestroy {
     this.stop();
   }
 
+  /**
+   * Processa "ontem" quando o app abre, cobrindo o caso em que a virada de
+   * meia-noite aconteceu com o app fechado. Idempotente: só roda uma vez por
+   * dia por sessão e não mexe se já houve movimentação/skip.
+   */
+  catchUpOntem(): void {
+    const yesterday = this.previousLocalDay();
+    const key = this.dateKey(yesterday.year, yesterday.month, yesterday.day);
+    if (this.catchUpDoneKey === key) return;
+
+    const months = this.getMonths?.() ?? [];
+    if (months.length === 0) return;
+
+    this.catchUpDoneKey = key;
+
+    const update = this.buildAutoSkipForDay(yesterday, months);
+    if (!update) return;
+
+    this.financeApi.updateMonth(update).subscribe({
+      error: (err) => console.warn('[daily-auto-skip] falhou ao salvar catch-up', err)
+    });
+  }
+
   // --- internals ---
 
   private tick(): void {
@@ -84,9 +107,14 @@ export class DailyAutoSkipService implements OnDestroy {
   }
 
   /**
-   * Calcula a versão atualizada do `MonthDefinition` para o dia `target`,
-   * inserindo eventos de skip para cada série diária ativa que não tenha
-   * lançamento naquele dia. Retorna `null` quando nada precisa mudar.
+   * Calcula a versão atualizada do `MonthDefinition` para o dia `target`.
+   *
+   * A série diária fixa é materializada como um evento `daily` (placeholder)
+   * para cada dia. Se o dia tem uma movimentação manual (diária avulsa,
+   * override ou skip), nada é feito. Caso contrário, os placeholders daquele
+   * dia são marcados como `skip` para que o valor fixo não conte.
+   *
+   * Retorna `null` quando nada precisa mudar.
    */
   buildAutoSkipForDay(
     target: { year: number; month: number; day: number },
@@ -97,58 +125,36 @@ export class DailyAutoSkipService implements OnDestroy {
     );
     if (!month) return null;
 
-    // Se há QUALQUER evento de diário nesse dia (single, override, skip,
-    // mudança de taxa), considera que o usuário interagiu — não mexe.
-    const hasDailyActivity = month.events.some(
+    const dayEvents = month.events.filter(
       (e) => e.type === 'daily' && e.day === target.day
     );
-    if (hasDailyActivity) return null;
 
-    // Coleta séries diárias fixas com âncora em algum mês <= target. Pega
-    // sempre a primeira ocorrência (anchor) por seriesId — basta para saber
-    // que a série existe e estava rodando.
-    const activeSeriesIds = new Set<string>();
-    for (const m of months) {
-      const monthKeyNum = m.year * 100 + m.monthNumber;
-      const targetKeyNum = target.year * 100 + target.month;
-      if (monthKeyNum > targetKeyNum) continue;
+    // Movimentação manual no dia: diária avulsa (single/sem série) ou um
+    // override/skip já registrado. Nesse caso o usuário define o valor.
+    const hasManualActivity = dayEvents.some(
+      (e) =>
+        (e.recurrenceKind ?? 'single') === 'single' ||
+        !e.seriesId ||
+        !!e.dailyOccurrenceAction
+    );
+    if (hasManualActivity) return null;
 
-      for (const e of m.events) {
-        if (
-          e.type === 'daily' &&
-          e.seriesId &&
-          (e.recurrenceKind ?? 'single') === 'fixed' &&
-          (e.repeatMode ?? null) === 'daily' &&
-          (e.dailyOccurrenceAction ?? null) !== 'skip'
-        ) {
-          // Para o mês de referência, só considera âncoras com day <= target.day.
-          if (m.year === target.year && m.monthNumber === target.month && e.day > target.day) {
-            continue;
-          }
-          activeSeriesIds.add(e.seriesId);
-        }
+    // Placeholders de séries diárias fixas sem interação.
+    const hasPlaceholder = dayEvents.some(
+      (e) => e.seriesId && !e.dailyOccurrenceAction
+    );
+    if (!hasPlaceholder) return null;
+
+    let changed = false;
+    const newEvents: FinancialEvent[] = month.events.map((e) => {
+      if (e.type === 'daily' && e.day === target.day && e.seriesId && !e.dailyOccurrenceAction) {
+        changed = true;
+        return { ...e, amount: 0, suppressed: true, dailyOccurrenceAction: 'skip' };
       }
-    }
+      return e;
+    });
 
-    if (activeSeriesIds.size === 0) return null;
-
-    const newEvents: FinancialEvent[] = [...month.events];
-    for (const seriesId of activeSeriesIds) {
-      newEvents.push({
-        id: this.generateEventId(),
-        seriesId,
-        recurrenceKind: 'fixed',
-        repeatMode: 'daily',
-        type: 'daily',
-        day: target.day,
-        amount: 0,
-        label: 'Sem gasto (auto)',
-        suppressed: true,
-        dailyOccurrenceAction: 'skip'
-      });
-    }
-
-    return { ...month, events: newEvents };
+    return changed ? { ...month, events: newEvents } : null;
   }
 
   // --- helpers ---
@@ -173,12 +179,5 @@ export class DailyAutoSkipService implements OnDestroy {
       month: now.getMonth() + 1,
       day: now.getDate()
     };
-  }
-
-  private generateEventId(): string {
-    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-      return crypto.randomUUID();
-    }
-    return `evt-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
   }
 }

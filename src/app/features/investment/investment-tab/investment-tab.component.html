@@ -24,6 +24,7 @@
 
   <p class="investment-error" *ngIf="errorMessage">{{ errorMessage }}</p>
   <p class="investment-feedback" *ngIf="withdrawalFeedback">{{ withdrawalFeedback }}</p>
+  <p class="investment-feedback" *ngIf="contributionFeedback">{{ contributionFeedback }}</p>
 
   <ng-container *ngIf="isLoading; else investmentsContent">
     <div class="investment-content">
@@ -40,34 +41,174 @@
         <article class="investment-card panel investment-card--accent">
           <div class="investment-card__head">
             <span class="investment-kicker">Patrimônio investido</span>
+            <span class="investment-info" title="Soma dos lançamentos marcados como investimento em todos os meses registrados.">?</span>
           </div>
           <strong class="investment-card__value">{{ formatCurrency(totalInvested) }}</strong>
-          <p class="investment-card__text">Soma dos lançamentos marcados como investimento em todos os meses registrados.</p>
+          <div class="investment-card__badges">
+            <span class="investment-badge investment-badge--muted">
+              {{ registeredMonthsCount }} {{ registeredMonthsCount === 1 ? 'mês registrado' : 'meses registrados' }}
+            </span>
+          </div>
         </article>
 
         <article class="investment-card panel">
           <div class="investment-card__head">
             <span class="investment-kicker">Aporte mensal</span>
+            <span class="investment-badge investment-badge--muted">{{ currentMonthSummary.label }}</span>
           </div>
           <strong class="investment-card__value">{{ formatCurrency(currentMonthInvestment) }}</strong>
-          <p class="investment-card__text">{{ currentMonthSummary.label }}</p>
+          <div class="investment-card__badges">
+            <span
+              class="investment-badge"
+              [class.investment-badge--good]="currentMonthInvestmentTrend === 'up'"
+              [class.investment-badge--warning]="currentMonthInvestmentTrend === 'down'"
+              [class.investment-badge--muted]="currentMonthInvestmentTrend === 'flat' || currentMonthInvestmentTrend === 'none'"
+              [title]="'Média mensal de aportes: ' + formatCurrency(averageMonthlyInvestment)"
+            >
+              {{ currentMonthInvestmentTrendLabel }}
+            </span>
+          </div>
         </article>
 
         <article class="investment-card panel">
           <div class="investment-card__head">
             <span class="investment-kicker">Percentual guardado</span>
+            <span
+              class="investment-badge"
+              [class.investment-badge--good]="currentSavingsStatus === 'good'"
+              [class.investment-badge--warning]="currentSavingsStatus === 'warning'"
+              [class.investment-badge--danger]="currentSavingsStatus === 'low'"
+              [class.investment-badge--muted]="currentSavingsStatus === 'neutral'"
+            >
+              {{ currentSavingsStatusLabel }}
+            </span>
           </div>
           <strong class="investment-card__value">{{ formatPercent(currentMonthSavingsRate) }}</strong>
-          <p class="investment-card__text">{{ savingsTargetLabel(currentMonthSavingsRate) }}</p>
+          <div class="investment-progress" [title]="savingsTargetLabel(currentMonthSavingsRate)">
+            <div class="investment-progress__track">
+              <div
+                class="investment-progress__fill"
+                [style.width]="getSavingsProgressWidth(currentMonthSavingsRate)"
+                [class.investment-progress__fill--warning]="currentSavingsStatus === 'warning'"
+                [class.investment-progress__fill--low]="currentSavingsStatus === 'low'"
+              ></div>
+              <span class="investment-progress__marker" [style.left]="savingsTargetMarkerLeft" title="Meta de 20%"></span>
+            </div>
+            <span class="investment-progress__caption">meta {{ savingsTargetPercent }}%</span>
+          </div>
         </article>
 
         <article class="investment-card panel investment-card--hint">
           <div class="investment-card__head">
             <span class="investment-kicker">Rentabilidade</span>
+            <span class="investment-info" [title]="rentabilitySourceHint()">?</span>
           </div>
           <strong class="investment-card__value">Requer cotações</strong>
-          <p class="investment-card__text">{{ rentabilitySourceHint() }}</p>
+          <div class="investment-card__badges">
+            <span class="investment-badge investment-badge--muted">Aguardando dados</span>
+          </div>
         </article>
+      </section>
+
+      <section class="investment-contribution panel">
+        <header class="investment-section-head">
+          <div>
+            <p class="eyebrow">aporte mensal</p>
+            <h3>Quanto investir este mês?</h3>
+          </div>
+          <div class="investment-section-head-actions">
+            <span class="investment-info" title="Projeção baseada na receita do mês atual, com recomendação de guardar entre 20% e 30%.">?</span>
+            <button
+              type="button"
+              class="investment-section-toggle"
+              (click)="toggleSection('contribution')"
+              [attr.aria-expanded]="!isSectionCollapsed('contribution')"
+              aria-label="Expandir ou minimizar seção"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <ng-container *ngIf="!isSectionCollapsed('contribution')">
+        <div class="investment-contribution-projection">
+          <div class="investment-contribution-projection__income">
+            <span class="investment-kicker">Receita do mês atual</span>
+            <strong class="investment-contribution-projection__income-value">{{ formatCurrency(currentMonthIncome) }}</strong>
+          </div>
+          <div class="investment-contribution-projection__target">
+            <span class="investment-badge investment-badge--good">20% · {{ formatCurrency(projectedTwentyPercent) }}</span>
+            <span class="investment-badge investment-badge--good">30% · {{ formatCurrency(projectedThirtyPercent) }}</span>
+          </div>
+        </div>
+
+        <form class="investment-contribution-form" (ngSubmit)="submitContribution()">
+          <label class="investment-withdrawal-field">
+            Valor do aporte
+            <input
+              type="text"
+              name="contributionAmount"
+              [ngModel]="contributionAmountInput"
+              (ngModelChange)="onContributionAmountInputChange($event)"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="0,00"
+            />
+          </label>
+
+          <label class="investment-withdrawal-field">
+            Descrição
+            <input type="text" name="contributionDescription" [(ngModel)]="contributionDescription" maxlength="60" placeholder="Aporte mensal" />
+          </label>
+
+          <label class="investment-withdrawal-field">
+            Data do primeiro aporte
+            <input type="date" name="contributionStartDate" [(ngModel)]="contributionStartDate" />
+          </label>
+
+          <div class="investment-withdrawal-field">
+            <span class="investment-contribution-label">Recorrência</span>
+            <div class="investment-contribution-segments">
+              <button type="button" [class.active]="contributionRecurrenceKind === 'single'" (click)="setContributionRecurrence('single')">Único</button>
+              <button type="button" [class.active]="contributionRecurrenceKind === 'installment'" (click)="setContributionRecurrence('installment')">Parcelado</button>
+              <button type="button" [class.active]="contributionRecurrenceKind === 'fixed'" (click)="setContributionRecurrence('fixed')">Fixo mensal</button>
+            </div>
+          </div>
+
+          <label class="investment-withdrawal-field" *ngIf="contributionRecurrenceKind === 'installment'">
+            Nº de parcelas (meses)
+            <input type="number" name="contributionInstallments" [(ngModel)]="contributionInstallments" min="1" step="1" />
+          </label>
+
+          <div class="investment-withdrawal-field">
+            <span class="investment-contribution-label">Categoria (opcional)</span>
+            <ng-container *ngIf="!isCreatingContributionTag; else contributionNewTagInline">
+              <div class="investment-contribution-tag-row">
+                <select name="contributionTag" [ngModel]="contributionTag" (ngModelChange)="contributionTag = $event">
+                  <option [ngValue]="''">Sem categoria…</option>
+                  <option *ngFor="let tag of availableTags" [ngValue]="tag.name">{{ tag.name }}</option>
+                </select>
+                <button type="button" class="investment-contribution-tag-add" (click)="startCreatingContributionTag()">+ Nova</button>
+              </div>
+            </ng-container>
+            <ng-template #contributionNewTagInline>
+              <div class="investment-contribution-tag-row">
+                <input type="text" name="newContributionTagInput" [(ngModel)]="newContributionTagInput" maxlength="30" placeholder="Nome da categoria" />
+                <button type="button" class="investment-contribution-tag-add" (click)="confirmCreatingContributionTag()" [disabled]="!newContributionTagInput.trim()">Criar</button>
+                <button type="button" class="investment-contribution-tag-add" (click)="cancelCreatingContributionTag()">Cancelar</button>
+              </div>
+            </ng-template>
+          </div>
+
+          <p class="investment-withdrawal-error" *ngIf="contributionError">{{ contributionError }}</p>
+
+          <div class="investment-withdrawal-actions">
+            <button type="submit" class="investment-withdrawal-btn investment-withdrawal-btn--primary" [disabled]="isSavingContribution">
+              {{ isSavingContribution ? 'Salvando...' : 'Registrar aporte' }}
+            </button>
+          </div>
+        </form>
+        </ng-container>
       </section>
 
       <section class="investment-emergency panel">
@@ -76,14 +217,59 @@
             <p class="eyebrow">reserva de emergência</p>
             <h3>Meta padrão de previsibilidade</h3>
           </div>
-          <p>Recomendação automática baseada nos seus gastos fixos médios mensais.</p>
+          <div class="investment-section-head-actions">
+            <span class="investment-info" title="Recomendação automática baseada nos seus gastos fixos médios mensais.">?</span>
+            <button
+              type="button"
+              class="investment-section-toggle"
+              (click)="toggleSection('emergency')"
+              [attr.aria-expanded]="!isSectionCollapsed('emergency')"
+              aria-label="Expandir ou minimizar seção"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
         </header>
 
+        <ng-container *ngIf="!isSectionCollapsed('emergency')">
         <div class="investment-emergency-grid">
           <article class="investment-emergency-main">
-            <div class="investment-emergency-main__metrics">
-              <div>
-                <small>Reserva atual (somente lançamentos da meta "Reserva de emergência")</small>
+            <div class="investment-emergency-visual">
+              <div
+                class="investment-emergency-ring"
+                [style.background]="getEmergencyRingBackground()"
+                role="img"
+                [attr.aria-label]="'Reserva em ' + formatPercent(emergencyProgress * 100) + ' da meta'"
+              >
+                <div class="investment-emergency-ring__inner">
+                  <strong>{{ formatPercent(emergencyProgress * 100) }}</strong>
+                  <small>da meta</small>
+                </div>
+              </div>
+
+              <div class="investment-emergency-visual__info">
+                <span
+                  class="investment-badge"
+                  [class.investment-badge--good]="emergencySuggestionTone === 'good'"
+                  [class.investment-badge--warning]="emergencySuggestionTone === 'warning'"
+                  [class.investment-badge--danger]="emergencySuggestionTone === 'risk'"
+                  [class.investment-badge--muted]="emergencySuggestionTone === 'neutral'"
+                >
+                  {{ emergencySuggestionLabel }}
+                </span>
+                <p class="investment-emergency-coverage">
+                  <strong>{{ emergencyCoverageMonths.toFixed(1).replace('.', ',') }}</strong>
+                  de {{ emergencyTargetMonths }} meses de custo fixo
+                </p>
+                <span class="investment-badge investment-badge--muted" title="Somente lançamentos da meta Reserva de emergência">
+                  Reserva {{ formatCurrency(emergencyReserveAmount) }}
+                </span>
+              </div>
+            </div>
+
+            <div class="investment-emergency-metrics">
+              <div title="Somente lançamentos da meta Reserva de emergência">
+                <small>Reserva atual</small>
                 <strong>{{ formatCurrency(emergencyReserveAmount) }}</strong>
               </div>
               <div>
@@ -91,27 +277,25 @@
                 <strong>{{ formatCurrency(emergencyTargetAmount) }}</strong>
               </div>
               <div>
-                <small>Custo fixo mensal médio</small>
+                <small>Custo fixo médio</small>
                 <strong>{{ formatCurrency(fixedMonthlyCostEstimate) }}</strong>
               </div>
-            </div>
-
-            <div class="investment-emergency-progress">
-              <div class="investment-emergency-progress__track">
-                <div class="investment-emergency-progress__fill" [style.width]="getEmergencyProgressWidth()"></div>
-              </div>
-              <span>{{ (emergencyProgress * 100).toFixed(1).replace('.', ',') }}% da meta</span>
             </div>
           </article>
 
           <article class="investment-emergency-insight" [class.investment-emergency-insight--good]="emergencySuggestionTone === 'good'" [class.investment-emergency-insight--warning]="emergencySuggestionTone === 'warning'" [class.investment-emergency-insight--risk]="emergencySuggestionTone === 'risk'">
             <strong>Leitura de previsibilidade</strong>
             <p>{{ emergencySuggestionMessage }}</p>
-            <p *ngIf="emergencyShortfall > 0" class="investment-emergency-insight__detail">
-              Faltam {{ formatCurrency(emergencyShortfall) }} para atingir a meta. Sugestão de aporte: {{ formatCurrency(suggestedEmergencyContribution) }}/mês.
-            </p>
+            <span
+              class="investment-badge investment-badge--muted"
+              *ngIf="emergencyShortfall > 0"
+              [title]="'Sugestão de aporte: ' + formatCurrency(suggestedEmergencyContribution) + '/mês'"
+            >
+              Faltam {{ formatCurrency(emergencyShortfall) }}
+            </span>
           </article>
         </div>
+        </ng-container>
       </section>
 
       <section class="investment-goals panel">
@@ -120,25 +304,48 @@
             <p class="eyebrow">metas de investimento</p>
             <h3>Reserva, viagem e outros objetivos</h3>
           </div>
-          <p>Crie metas com nome próprio e acompanhe o avanço pelos lançamentos de investimento com a mesma tag.</p>
+          <div class="investment-section-head-actions">
+            <span class="investment-info" title="Crie metas com nome próprio e acompanhe o avanço pelos lançamentos de investimento com a mesma tag.">?</span>
+            <button
+              type="button"
+              class="investment-section-toggle"
+              (click)="toggleSection('goals')"
+              [attr.aria-expanded]="!isSectionCollapsed('goals')"
+              aria-label="Expandir ou minimizar seção"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
         </header>
 
+        <ng-container *ngIf="!isSectionCollapsed('goals')">
         <div class="investment-goals-grid" *ngIf="investmentGoalProgresses.length > 0; else noInvestmentGoals">
           <article class="investment-goal-card" *ngFor="let goal of investmentGoalProgresses; trackBy: trackByGoal">
             <div class="investment-goal-card__head">
               <span class="investment-kicker">{{ goal.budget.targetName }}</span>
-              <span class="investment-goal-status" [class.investment-goal-status--warning]="goal.status === 'warning'" [class.investment-goal-status--over]="goal.status === 'over'">
+              <span
+                class="investment-badge"
+                [class.investment-badge--good]="goal.status === 'ok'"
+                [class.investment-badge--warning]="goal.status === 'warning'"
+                [class.investment-badge--danger]="goal.status === 'over'"
+              >
                 {{ goal.status === 'over' ? 'estourada' : (goal.status === 'warning' ? 'atenção' : 'ok') }}
               </span>
             </div>
 
-            <strong class="investment-goal-card__value">{{ formatCurrency(goal.spent) }} / {{ formatCurrency(goal.budget.amount) }}</strong>
+            <strong class="investment-goal-card__value">
+              {{ formatCurrency(goal.spent) }}
+              <span class="investment-goal-card__of">/ {{ formatCurrency(goal.budget.amount) }}</span>
+            </strong>
             <div class="investment-goal-card__bar">
               <div class="investment-goal-card__bar-fill" [style.width]="getGoalProgressWidth(goal)" [class.investment-goal-card__bar-fill--warning]="goal.status === 'warning'" [class.investment-goal-card__bar-fill--over]="goal.status === 'over'"></div>
             </div>
-            <p class="investment-goal-card__text">
-              {{ formatPercent(goal.percent) }} usado em {{ goal.periodLabel }}
-            </p>
+            <div class="investment-goal-card__foot">
+              <span class="investment-badge investment-badge--muted" [title]="'Percentual usado em ' + goal.periodLabel">{{ formatPercent(goal.percent) }}</span>
+              <span class="investment-goal-card__remaining" *ngIf="getGoalRemaining(goal) > 0">
+                faltam {{ formatCurrency(getGoalRemaining(goal)) }}
+              </span>
+            </div>
           </article>
         </div>
 
@@ -147,11 +354,23 @@
             Nenhuma meta de investimento criada ainda. Use a tela de metas e selecione “Investimento”.
           </div>
         </ng-template>
+        </ng-container>
       </section>
 
       <section class="investment-highlight-grid">
         <article class="investment-highlight panel">
-          <span class="investment-kicker">Mês atual</span>
+          <div class="investment-card__head">
+            <span class="investment-kicker">Mês atual</span>
+            <span
+              class="investment-badge"
+              [class.investment-badge--good]="getSavingsStatus(currentMonthSummary.savingsRate) === 'good'"
+              [class.investment-badge--warning]="getSavingsStatus(currentMonthSummary.savingsRate) === 'warning'"
+              [class.investment-badge--danger]="getSavingsStatus(currentMonthSummary.savingsRate) === 'low'"
+              [class.investment-badge--muted]="getSavingsStatus(currentMonthSummary.savingsRate) === 'neutral'"
+            >
+              {{ getSavingsStatusLabel(currentMonthSummary.savingsRate) }}
+            </span>
+          </div>
           <h3>{{ currentMonthSummary.label }}</h3>
           <div class="investment-highlight-metrics">
             <div>
@@ -167,18 +386,46 @@
               <strong>{{ formatPercent(currentMonthSummary.savingsRate) }}</strong>
             </div>
           </div>
-          <p class="investment-highlight-note">{{ savingsTargetLabel(currentMonthSummary.savingsRate) }}</p>
-          <p class="investment-highlight-note investment-highlight-note--muted">
-            Meta de {{ savingsTargetPercent }}% do mês: {{ currentMonthSavingsGap === null ? 'sem receita suficiente para calcular' : (currentMonthSavingsGap <= 0 ? 'meta atingida' : ('faltam ' + formatCurrency(currentMonthSavingsGap))) }}
-          </p>
+
+          <div class="investment-progress" [title]="savingsTargetLabel(currentMonthSummary.savingsRate)">
+            <div class="investment-progress__track">
+              <div
+                class="investment-progress__fill"
+                [style.width]="getSavingsProgressWidth(currentMonthSummary.savingsRate)"
+                [class.investment-progress__fill--warning]="getSavingsStatus(currentMonthSummary.savingsRate) === 'warning'"
+                [class.investment-progress__fill--low]="getSavingsStatus(currentMonthSummary.savingsRate) === 'low'"
+              ></div>
+              <span class="investment-progress__marker" [style.left]="savingsTargetMarkerLeft" title="Meta de 20%"></span>
+            </div>
+            <span class="investment-progress__caption">meta {{ savingsTargetPercent }}%</span>
+          </div>
+
+          <div class="investment-card__badges">
+            <span
+              class="investment-badge"
+              [class.investment-badge--good]="currentMonthSavingsGap !== null && currentMonthSavingsGap <= 0"
+              [class.investment-badge--warning]="currentMonthSavingsGap !== null && currentMonthSavingsGap > 0"
+              [class.investment-badge--muted]="currentMonthSavingsGap === null"
+            >
+              {{ currentMonthSavingsGap === null ? 'Sem receita para calcular' : (currentMonthSavingsGap <= 0 ? 'Meta atingida' : 'Faltam ' + formatCurrency(currentMonthSavingsGap)) }}
+            </span>
+          </div>
         </article>
 
         <article class="investment-side panel">
           <span class="investment-kicker">Média dos meses exibidos</span>
           <strong class="investment-side-value">{{ formatPercent(averageSavingsRate) }}</strong>
-          <p>
-            Percentual médio guardado considerando os meses mais recentes já registrados.
-          </p>
+          <div class="investment-card__badges">
+            <span
+              class="investment-badge"
+              [class.investment-badge--good]="getSavingsStatus(averageSavingsRate) === 'good'"
+              [class.investment-badge--warning]="getSavingsStatus(averageSavingsRate) === 'warning'"
+              [class.investment-badge--danger]="getSavingsStatus(averageSavingsRate) === 'low'"
+              [class.investment-badge--muted]="getSavingsStatus(averageSavingsRate) === 'neutral'"
+            >
+              {{ getSavingsStatusLabel(averageSavingsRate) }}
+            </span>
+          </div>
         </article>
       </section>
 
@@ -188,10 +435,21 @@
             <p class="eyebrow">histórico</p>
             <h3>{{ historyLabel }}</h3>
           </div>
+          <div class="investment-section-head-actions">
+            <span class="investment-info" title="Receita x investimento por mês, exibindo apenas os meses do ano selecionado.">?</span>
+            <button
+              type="button"
+              class="investment-section-toggle"
+              (click)="toggleSection('history')"
+              [attr.aria-expanded]="!isSectionCollapsed('history')"
+              aria-label="Expandir ou minimizar seção"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
         </header>
 
-        <p class="investment-section-description">Receita x investimento por mês, exibindo apenas os meses do ano selecionado.</p>
-
+        <ng-container *ngIf="!isSectionCollapsed('history')">
         <div class="investment-table" *ngIf="monthSummaries.length > 0; else noSummariesYet">
           <div class="investment-table-head">
             <span>Mês</span>
@@ -202,11 +460,25 @@
 
           <div class="investment-table-row" *ngFor="let month of monthSummaries; trackBy: trackByMonth">
             <strong>{{ month.label }}</strong>
-            <span>{{ formatCurrency(month.income) }}</span>
-            <span>{{ formatCurrency(month.investment) }}</span>
-            <span [class.investment-rate--good]="month.savingsRate !== null && month.savingsRate >= 20"
-                  [class.investment-rate--warning]="month.savingsRate !== null && month.savingsRate >= 10 && month.savingsRate < 20"
-                  [class.investment-rate--low]="month.savingsRate !== null && month.savingsRate < 10">
+            <div class="investment-table-cell">
+              <span>{{ formatCurrency(month.income) }}</span>
+              <div class="investment-row-bar">
+                <div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.income)"></div>
+              </div>
+            </div>
+            <div class="investment-table-cell investment-table-cell--invested">
+              <span>{{ formatCurrency(month.investment) }}</span>
+              <div class="investment-row-bar investment-row-bar--invested">
+                <div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.investment)"></div>
+              </div>
+            </div>
+            <span
+              class="investment-badge investment-rate-badge"
+              [class.investment-badge--good]="getSavingsStatus(month.savingsRate) === 'good'"
+              [class.investment-badge--warning]="getSavingsStatus(month.savingsRate) === 'warning'"
+              [class.investment-badge--danger]="getSavingsStatus(month.savingsRate) === 'low'"
+              [class.investment-badge--muted]="getSavingsStatus(month.savingsRate) === 'neutral'"
+            >
               {{ formatPercent(month.savingsRate) }}
             </span>
           </div>
@@ -217,6 +489,7 @@
             Nenhum mês disponível para {{ selectedYear }} ainda.
           </div>
         </ng-template>
+        </ng-container>
       </section>
     </ng-container>
 
@@ -263,14 +536,14 @@
           <strong>{{ formatCurrency(goal.available) }}</strong>
         </div>
         <div class="investment-withdrawal-preview__meta">
-          <span>Investido: {{ formatCurrency(goal.invested) }}</span>
-          <span>Já resgatado: {{ formatCurrency(goal.withdrawn) }}</span>
-          <span>Disponível: {{ formatCurrency(goal.available) }}</span>
+          <span class="investment-badge investment-badge--muted">Investido {{ formatCurrency(goal.invested) }}</span>
+          <span class="investment-badge investment-badge--muted">Resgatado {{ formatCurrency(goal.withdrawn) }}</span>
+          <span class="investment-badge investment-badge--good">Disponível {{ formatCurrency(goal.available) }}</span>
         </div>
       </div>
 
       <p class="investment-withdrawal-hint">
-        O valor será retirado do aporte com maior saldo disponível deste objetivo.
+        O valor sai do aporte com maior saldo disponível deste objetivo.
       </p>
 
       <div class="investment-withdrawal-fields">

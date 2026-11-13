@@ -1267,6 +1267,52 @@
     </form>
   </div>
 
+  <div class="series-action-modal" *ngIf="pendingPaymentAction" role="dialog" aria-modal="true" aria-label="Informar data de pagamento">
+    <div class="launch-backdrop" (click)="closeEventPaymentPrompt()"></div>
+
+    <form class="series-action-card panel payment-card" (ngSubmit)="confirmEventPayment()">
+      <h3>{{ pendingPaymentAction.event.type === 'investment' ? 'Marcar como depositado' : 'Marcar como pago' }}</h3>
+      <p>Informe a data de pagamento deste lançamento ou use a data original.</p>
+
+      <div
+        class="series-action-preview"
+        [class.series-action-preview--investment]="pendingPaymentAction.event.type === 'investment'"
+        [class.series-action-preview--expense]="pendingPaymentAction.event.type === 'expense'"
+      >
+        <div class="series-action-preview-head">
+          <span class="series-action-preview-type">{{ pendingPaymentAction.event.type === 'investment' ? 'Investimento' : 'Despesa' }}</span>
+          <span class="series-action-preview-amount">{{ formatCurrency(pendingPaymentAction.event.amount) }}</span>
+        </div>
+        <div class="series-action-preview-label">{{ pendingPaymentAction.event.label }}</div>
+      </div>
+
+      <div class="payment-card-fields">
+        <label class="payment-card-date-label">
+          Data do pagamento
+          <input
+            type="date"
+            name="paymentDate"
+            [(ngModel)]="paymentDate"
+            [disabled]="paymentUseOriginalDate"
+          />
+        </label>
+
+        <label class="payment-card-checkbox">
+          <input type="checkbox" name="paymentUseOriginalDate" [(ngModel)]="paymentUseOriginalDate" />
+          <span>
+            Usar a data original do lançamento
+            <em *ngIf="paymentUseOriginalDate">{{ getPendingPaymentOriginalDateLabel() }}</em>
+          </span>
+        </label>
+      </div>
+
+      <div class="series-action-buttons">
+        <button type="button" class="btn-light" (click)="closeEventPaymentPrompt()">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="!paymentUseOriginalDate && !paymentDate">Confirmar</button>
+      </div>
+    </form>
+  </div>
+
   <div class="launch-modal" *ngIf="isLaunchFormOpen" role="dialog" aria-modal="true" aria-label="Formulario de lançamento">
     <div class="launch-backdrop" (click)="closeLaunchForm()"></div>
 
