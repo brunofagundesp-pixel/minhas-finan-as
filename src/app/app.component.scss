@@ -2876,28 +2876,26 @@
 	height: 9px;
 }
 
-.day-details-mobile-backdrop {
-	position: fixed;
-	inset: 0;
-	background: rgba(10, 15, 25, 0.58);
-	backdrop-filter: blur(3px);
+.day-details-screen {
+	flex: 1;
+	min-height: 0;
 	display: flex;
-	align-items: stretch;
-	justify-content: stretch;
-	padding: 0;
-	z-index: 220;
+	flex-direction: column;
+	overflow: hidden;
 }
 
-// ── Modal Container ─────────────────────────────────────────────────────────
-.day-modal {
-	width: 100vw;
-	height: 100vh;
-	height: 100dvh;
+// ── Screen Container ────────────────────────────────────────────────────────
+// `.day-modal.panel` vence a especificidade de `.panel` (definida mais adiante)
+// para remover borda arredondada, borda e sombra do container da tela do dia.
+.day-modal.panel {
+	width: 100%;
+	flex: 1;
 	min-height: 0;
 	max-height: none;
 	display: flex;
 	flex-direction: column;
 	background: #ffffff;
+	border: none;
 	border-radius: 0;
 	overflow: hidden;
 	box-shadow: none;
@@ -2907,9 +2905,40 @@
 .day-modal-header {
 	display: flex;
 	justify-content: space-between;
-	align-items: flex-start;
-	padding: 24px 32px 0;
+	align-items: center;
+	gap: 16px;
+	padding: 16px 32px;
+	border-bottom: 1px solid #e2e8f0;
+	background: #ffffff;
 	flex-shrink: 0;
+}
+
+.day-modal-header-info {
+	text-align: right;
+}
+
+.day-back-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px;
+	border: 1px solid #e2e8f0;
+	border-radius: 2px;
+	background: #f8fafc;
+	color: #475569;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	cursor: pointer;
+	white-space: nowrap;
+	flex-shrink: 0;
+	transition: background 150ms ease, border-color 150ms ease;
+
+	&:hover {
+		background: #e2e8f0;
+		border-color: #cbd5e1;
+	}
 }
 
 .day-modal-label {
@@ -2921,7 +2950,7 @@
 
 .day-modal-header h2 {
 	margin: 6px 0 0;
-	font-size: 24px;
+	font-size: 20px;
 	font-weight: 700;
 	color: #0f172a;
 }
@@ -2956,29 +2985,41 @@
 .day-modal-summary {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
-	gap: 16px;
-	padding: 18px 32px 24px;
+	gap: 0;
+	padding: 14px 32px 16px;
+	border-top: 1px solid #dbe2ec;
+	background: #ffffff;
 	flex-shrink: 0;
 }
 
 .day-modal-summary-card {
-	padding: 16px;
-	border-radius: 14px;
-	border: 1px solid #e2e8f0;
+	padding: 12px 14px;
+	border: 0;
+	border-radius: 0;
+	border-left: 1px solid #e2e8f0;
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
+	background: #ffffff;
+	min-width: 0;
 
 	span {
-		font-size: 13px;
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 		color: #64748b;
 	}
 
 	strong {
-		font-size: 22px;
+		font-size: 18px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
+}
+
+.day-modal-summary-card:first-child {
+	border-left: 0;
 }
 
 .day-modal-summary-card--income {
@@ -2992,7 +3033,7 @@
 }
 
 .day-modal-summary-card--balance {
-	background: #f8fafc;
+	background: #f4f8ff;
 	strong { color: #2563eb; }
 }
 
@@ -3008,7 +3049,8 @@
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	padding: 0 32px 16px;
+	padding: 12px 32px;
+	border-bottom: 1px solid #e2e8f0;
 	flex-shrink: 0;
 
 	h3 {
@@ -3020,7 +3062,7 @@
 
 	select {
 		padding: 6px 10px;
-		border-radius: 8px;
+		border-radius: 2px;
 		border: 1px solid #e2e8f0;
 		font: inherit;
 		font-size: 13px;
@@ -3039,9 +3081,9 @@
 
 .day-paid-launches,
 .day-daily-launches {
-	margin-top: 18px;
+	margin-top: 12px;
 	border: 1px solid #dce5ef;
-	border-radius: 12px;
+	border-radius: 0;
 	background: #f8fafc;
 	overflow: visible;
 
@@ -3084,7 +3126,7 @@
 		min-width: 26px;
 		height: 22px;
 		padding: 0 8px;
-		border-radius: 999px;
+		border-radius: 2px;
 		background: #dcfce7;
 		color: #15803d;
 		font-size: 0.78rem;
@@ -3142,7 +3184,7 @@
 .day-launch-border {
 	width: 4px;
 	flex-shrink: 0;
-	border-radius: 4px;
+	border-radius: 0;
 	align-self: stretch;
 }
 
@@ -3182,7 +3224,7 @@
 	font-weight: 700;
 	letter-spacing: 0.9px;
 	padding: 2px 7px;
-	border-radius: 5px;
+	border-radius: 2px;
 	margin-bottom: 5px;
 	width: fit-content;
 }
@@ -3227,7 +3269,7 @@
 
 .day-launch-chips .day-launch-chip {
 	padding: 3px 8px;
-	border-radius: 6px;
+	border-radius: 2px;
 	font-size: 11px;
 	font-weight: 600;
 	background: #f1f5f9;
@@ -5895,8 +5937,15 @@
   }
 
   // Modal de detalhes do dia
-  .day-modal {
+  .day-modal.panel {
     background: var(--surface);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .day-modal-header {
+    background: var(--surface);
+    border-bottom-color: var(--border);
   }
   .day-modal-header h2 {
     color: var(--ink-strong);
@@ -5914,8 +5963,38 @@
     background: var(--surface-raised);
     color: var(--ink-soft);
   }
+  .day-back-btn {
+    background: var(--surface-raised);
+    border-color: var(--border);
+    color: var(--ink-soft);
+    &:hover { background: var(--surface); border-color: var(--accent); }
+  }
   .day-modal-summary-card--balance {
     background: var(--surface-raised);
+  }
+  .day-modal-summary {
+    background: var(--surface);
+    border-top-color: var(--border);
+  }
+  .day-modal-summary-card {
+    background: var(--surface);
+    border-left-color: var(--border);
+    span { color: var(--ink-soft); }
+  }
+  .day-modal-summary-card:first-child {
+    border-left: 0;
+  }
+  .day-modal-summary-card--income {
+    background: #162a25;
+  }
+  .day-modal-summary-card--expense {
+    background: #321f24;
+  }
+  .day-modal-summary-card--balance {
+    background: var(--surface-raised);
+  }
+  .day-modal-launches-header {
+    border-bottom-color: var(--border);
   }
   .day-modal-launches-header h3 {
     color: var(--ink-strong);

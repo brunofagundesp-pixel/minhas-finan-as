@@ -9,6 +9,7 @@ import 'firebase/compat/app-check';
 
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
+import { AppRootComponent } from './app-root.component';
 import { CardsTabComponent } from './features/cards/cards-tab/cards-tab.component';
 import { ConfigTabComponent } from './features/config/config-tab/config-tab.component';
 import { LoginComponent } from './features/auth/login/login.component';
@@ -22,6 +23,7 @@ import { environment } from '../environments/environment';
 
 @NgModule({
   declarations: [
+    AppRootComponent,
     AppComponent,
     CardsTabComponent,
     ConfigTabComponent,
@@ -44,7 +46,7 @@ import { environment } from '../environments/environment';
   providers: [
     { provide: APP_INITIALIZER, useFactory: () => initializeAppCheck, multi: true }
   ],
-  bootstrap: [AppComponent]
+  bootstrap: [AppRootComponent]
 })
 export class AppModule { }
 

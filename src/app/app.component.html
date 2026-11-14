@@ -13,7 +13,7 @@
 <ng-container *ngIf="authz === 'authorized'">
 <ng-container *ngIf="!showVerificationScreen; else verificationTpl">
 <div class="app-layout">
-  <header class="topbar" [class.topbar--with-entries-bar]="activeTab === 'entries'">
+  <header class="topbar" [class.topbar--with-entries-bar]="activeTab === 'entries' && !activeDayDetails">
     <div class="topbar-main-row">
       <button
         class="mobile-topbar-toggle"
@@ -120,7 +120,7 @@
     </div>
 
     <!-- Segunda faixa: controles de Lançamentos integrados ao topbar -->
-    <div class="topbar-entries-bar" *ngIf="activeTab === 'entries'" [class.topbar-entries-bar--mobile-open]="mobileEntriesControlsOpen">
+    <div class="topbar-entries-bar" *ngIf="activeTab === 'entries' && !activeDayDetails" [class.topbar-entries-bar--mobile-open]="mobileEntriesControlsOpen">
 
       <!-- Título de período -->
       <div class="teb-period">
@@ -273,7 +273,7 @@
 
 
   <main class="shell">
-  <section *ngIf="activeTab === 'entries'" class="entries-view" [class.entries-view--simplified]="viewMode === '1month'">
+  <section *ngIf="activeTab === 'entries' && !activeDayDetails" class="entries-view" [class.entries-view--simplified]="viewMode === '1month'">
 
     <div class="data-state" *ngIf="isLoading || dataError">
       <p *ngIf="isLoading">Preparando suas informações…</p>
@@ -617,7 +617,7 @@
                 [attr.aria-label]="'Ver ' + getDayDetailCount(day) + ' itens do dia ' + day.day + ' de ' + month.title + ' de ' + month.year"
               >
                 <span class="ledger-note-count" [class.ledger-note-count--paid]="isDayFullyPaid(day)">
-                  <ng-container *ngIf="isDayFullyPaid(day) && activeDayDetails?.day !== day && day.cardInvoiceForecasts.length === 0; else mobileCountValue">
+                  <ng-container *ngIf="isDayFullyPaid(day) && day.cardInvoiceForecasts.length === 0; else mobileCountValue">
                     <svg class="ledger-note-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M5 13l4 4L19 7" />
                     </svg>
@@ -733,17 +733,19 @@
     <app-config-tab></app-config-tab>
   </section>
 
-  <div
-    *ngIf="activeDayDetails"
-    class="day-details-mobile-backdrop"
-    (click)="closeDayDetails()"
-    role="dialog"
-    aria-modal="true"
+  <section
+    *ngIf="activeTab === 'entries' && activeDayDetails"
+    class="day-details-screen"
+    role="region"
     [attr.aria-label]="'Detalhes do dia ' + getDayDetailsTitle(activeDayDetails.month, activeDayDetails.day)"
   >
-    <div class="day-modal panel" (click)="$event.stopPropagation()">
+    <div class="day-modal panel">
       <div class="day-modal-header">
-        <div>
+        <button class="day-back-btn" type="button" (click)="closeDayDetails()" aria-label="Voltar para lançamentos">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>Voltar</span>
+        </button>
+        <div class="day-modal-header-info">
           <span class="day-modal-label">DETALHES DO DIA</span>
           <h2>{{ getDayDetailsTitle(activeDayDetails.month, activeDayDetails.day) }}</h2>
           <p>
@@ -752,22 +754,6 @@
               · {{ getDayPaidCount(activeDayDetails.day) }} pago{{ getDayPaidCount(activeDayDetails.day) > 1 ? 's' : '' }}
             </span>
           </p>
-        </div>
-        <button class="day-modal-close" (click)="closeDayDetails()">✕</button>
-      </div>
-
-      <div class="day-modal-summary">
-        <div class="day-modal-summary-card day-modal-summary-card--income">
-          <span>Entradas</span>
-          <strong>{{ formatCurrency(activeDayDetails.day.income) }}</strong>
-        </div>
-        <div class="day-modal-summary-card day-modal-summary-card--expense">
-          <span>Saídas</span>
-          <strong>{{ formatCurrency(activeDayDetails.day.expense + activeDayDetails.day.fixedCost) }}</strong>
-        </div>
-        <div class="day-modal-summary-card day-modal-summary-card--balance">
-          <span>Saldo do Dia</span>
-          <strong>{{ formatCurrency(activeDayDetails.day.closingBalance) }}</strong>
         </div>
       </div>
 
@@ -916,8 +902,23 @@
           </details>
         </div>
       </div>
+
+      <div class="day-modal-summary">
+        <div class="day-modal-summary-card day-modal-summary-card--income">
+          <span>Entradas</span>
+          <strong>{{ formatCurrency(activeDayDetails.day.income) }}</strong>
+        </div>
+        <div class="day-modal-summary-card day-modal-summary-card--expense">
+          <span>Saídas</span>
+          <strong>{{ formatCurrency(activeDayDetails.day.expense + activeDayDetails.day.fixedCost) }}</strong>
+        </div>
+        <div class="day-modal-summary-card day-modal-summary-card--balance">
+          <span>Saldo do Dia</span>
+          <strong>{{ formatCurrency(activeDayDetails.day.closingBalance) }}</strong>
+        </div>
+      </div>
     </div>
-  </div>
+  </section>
 
   <section *ngIf="activeTab === 'dashboard'" class="dashboard-tab-view">
     <header class="dashboard-toolbar">

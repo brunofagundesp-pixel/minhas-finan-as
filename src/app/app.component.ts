@@ -1,4 +1,5 @@
 import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
 import { CardLaunch, CreditCard, FinanceApiService, EventType, FinancialEvent, MonthDefinition, SeriesDefinition, SeriesOccurrenceOverride, RecurrenceKind, RepeatMode } from './core/services/finance-api.service';
 import { CardsTabComponent } from './features/cards/cards-tab/cards-tab.component';
 import { AuthService } from './core/services/auth.service';
@@ -8,7 +9,7 @@ import { DailyAutoSkipService } from './core/services/daily-auto-skip.service';
 import { AnnouncementsService } from './core/services/announcements.service';
 import { BudgetsService } from './core/services/budgets.service';
 import { forkJoin, Observable, of, Subscription } from 'rxjs';
-import { map, startWith, switchMap } from 'rxjs/operators';
+import { filter, map, startWith, switchMap } from 'rxjs/operators';
 import { getInvoiceMonthForDate, getDueDateForInvoiceMonth, getClosingDateForInvoiceMonth, InvoiceMonth } from './core/utils/card-cycle.util';
 import {
   CategoryScale,
@@ -227,7 +228,7 @@ interface OnboardingStep {
 type AppTab = 'entries' | 'dashboard' | 'cards' | 'goals' | 'investment' | 'config' | 'simulator';
 
 @Component({
-  selector: 'app-root',
+  selector: 'app-ledger',
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
@@ -359,6 +360,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   private saveAndNewDailyRequested = false;
   private currentUserId: string | null = null;
   private seededMonthsUserId: string | null = null;
+  private routerSubscription: Subscription | null = null;
 
   userMenuOpen = false;
   mobileTopbarMenuOpen = false;
@@ -637,6 +639,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   };
 
   constructor(
+    private readonly router: Router,
     private readonly financeApi: FinanceApiService,
     public readonly auth: AuthService,
     private cdr: ChangeDetectorRef,
@@ -670,6 +673,15 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   ngOnInit(): void {
+    // Mantém a tela de detalhes do dia sincronizada com a URL (rota real em
+    // vez de modal). O RouteReuseStrategy reutiliza esta mesma instância entre
+    // /lancamentos e /lancamentos/:monthKey/:day, então basta reagir aos eventos
+    // de navegação para abrir/fechar a tela.
+    this.routerSubscription = this.router.events
+      .pipe(filter((event) => event instanceof NavigationEnd))
+      .subscribe(() => this.syncDayDetailsFromUrl());
+    this.syncDayDetailsFromUrl();
+
     // Fix iOS Safari: the virtual keyboard shrinks the visual viewport but
     // position:fixed elements stay anchored to the layout viewport.
     // We expose the real visible height as --vvh so modals can use it.
@@ -781,6 +793,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.routerSubscription?.unsubscribe();
     this.destroyMonthCharts();
   }
 
@@ -2946,6 +2959,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   setActiveTab(tab: AppTab): void {
     this.activeTab = tab;
     this.mobileTopbarMenuOpen = false;
+    if (tab !== 'entries' && this.activeDayDetails) {
+      this.activeDayDetails = null;
+      this.router.navigate(['/lancamentos'], { replaceUrl: true });
+    }
   }
 
   retryLoadData(): void {
@@ -3715,11 +3732,35 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   openDayDetails(month: MonthSummary, day: DayProjection): void {
-    this.activeDayDetails = { month, day };
+    this.router.navigate(['/lancamentos', month.key, String(day.day)]);
   }
 
   closeDayDetails(): void {
     this.activeDayDetails = null;
+    this.router.navigate(['/lancamentos']);
+  }
+
+  private syncDayDetailsFromUrl(): void {
+    const segments = (this.router.url || '').split('?')[0].split('/').filter(Boolean);
+    const isDayUrl = segments.length >= 3 && segments[0] === 'lancamentos';
+    if (!isDayUrl) {
+      this.activeDayDetails = null;
+      return;
+    }
+
+    const monthKey = decodeURIComponent(segments[1]);
+    const day = Number(segments[2]);
+    const month = this.monthSummaries.find((m) => m.key === monthKey);
+    const projection = month
+      ? this.getFilteredMonthProjection(month).find((d) => d.day === day)
+      : undefined;
+
+    if (month && projection) {
+      this.activeDayDetails = { month, day: projection };
+      this.activeTab = 'entries';
+    } else {
+      this.activeDayDetails = null;
+    }
   }
 
   getDayDetailsTitle(month: MonthSummary, day: DayProjection): string {
@@ -5512,6 +5553,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
     this.syncTagCatalogWithEvents();
     this.dailyAutoSkip.catchUpOntem();
+    this.syncDayDetailsFromUrl();
     this.isLoading = false;
   }
 
@@ -5618,9 +5660,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.financeApi.getCardLaunches().subscribe({
       next: (launches) => {
         this.cardLaunches = launches;
+        this.syncDayDetailsFromUrl();
       },
       error: () => {
         this.cardLaunches = [];
+        this.syncDayDetailsFromUrl();
       }
     });
   }
