@@ -4,6 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "start:server": "node server/index.js",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
@@ -28,6 +29,7 @@
     "@angular/router": "^15.2.0",
     "chart.js": "^4.5.1",
     "firebase": "^9.23.0",
+    "pluggy-connect-sdk": "^2.16.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.12.0"

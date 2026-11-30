@@ -40,3 +40,21 @@ node migrate-firestore.mjs <SEU_UID>
 ```
 
 If a service account key was exposed previously, rotate/revoke it immediately in Google Cloud Console and audit project access logs.
+
+## Meu Pluggy pessoal (gratuito)
+
+Esta integração é para uso pessoal, com as conexões do próprio titular no Meu Pluggy. Débitos e créditos de contas bancárias entram como despesas e entradas. Compras de cartão podem ser associadas a um cartão do Previsa; quando o banco informa parcela atual e total de parcelas, as parcelas restantes são projetadas. Confira a lista antes de importar. As conexões Open Finance variam: o número das parcelas e o total da compra podem não ser fornecidos, e nesses casos a compra é importada como avulsa.
+
+1. Conecte suas contas bancárias em [Meu Pluggy](https://meu.pluggy.ai/).
+2. Configure uma vez as credenciais da aplicação Pluggy no ambiente seguro do servidor: `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET`. Não configure item IDs nem UID de usuário.
+3. Em desenvolvimento local, defina as duas credenciais no PowerShell antes de iniciar o servidor:
+
+```powershell
+$env:PLUGGY_CLIENT_ID="..."
+$env:PLUGGY_CLIENT_SECRET="..."
+npm run start:server
+```
+
+4. Inicie o Angular em outro terminal com `npm start` e entre no Previsa com `bruno.fagundes.paixao@gmail.com`. Em Configurações, use **Conectar conta bancária** e escolha **MeuPluggy**. Os IDs das conexões são salvos pelo servidor na conta do usuário; o client secret nunca vai para o navegador.
+
+Esta configuração está restrita à conta autorizada e ao uso pessoal do Meu Pluggy. Não habilite para outras contas do Previsa sem migrar para o plano comercial da Pluggy.

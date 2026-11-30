@@ -23,6 +23,8 @@ export type LaunchRepeatMode = 'single' | 'installment' | 'fixed';
 
 export interface CardLaunch {
   id?: number | string;
+  externalSourceId?: string;
+  externalSeriesKey?: string;
   cardId: number | string;
   amount: number;
   date: string;
@@ -37,6 +39,11 @@ export interface CardLaunch {
   description: string;
   notes: string;
   tags: string;
+}
+
+export interface PluggyImportedTransactionRef {
+  accountId: string;
+  transactionId: string;
 }
 
 export type EventType = 'income' | 'expense' | 'investment' | 'daily';
@@ -60,6 +67,7 @@ export interface FinancialEvent {
   tags?: string[];
   investmentSourceEventId?: string;
   investmentMovement?: 'withdrawal';
+  externalSourceId?: string;
 }
 
 export interface SeriesDefinition {
@@ -101,6 +109,8 @@ export interface MonthDefinition {
   seriesOverrides?: SeriesOccurrenceOverride[];
 }
 
+export type PluggyCardMappings = Record<string, string>;
+
 /**
  * Janela opcional para limitar a leitura de `users/{uid}/months`. Útil para
  * acelerar o boot evitando trazer anos antigos. Quando omitido, retorna todos
@@ -119,6 +129,7 @@ export class FinanceApiService {
   private readonly seriesCollection = 'series';
   private readonly cardsCollection = 'cards';
   private readonly cardLaunchesCollection = 'cardLaunches';
+  private readonly settingsCollection = 'settings';
 
   constructor(
     private readonly firestore: AngularFirestore,
@@ -206,6 +217,55 @@ export class FinanceApiService {
         observer.next(month);
         observer.complete();
       }).catch((error) => observer.error(error));
+    });
+  }
+
+  getPluggyCardMappings(): Observable<PluggyCardMappings> {
+    return this.afAuth.authState.pipe(
+      switchMap((user) => {
+        if (!user) return of({});
+        return this.firestore.doc<{ cardMappings?: PluggyCardMappings }>(
+          `users/${user.uid}/${this.settingsCollection}/pluggy`
+        ).valueChanges().pipe(map((settings) => settings?.cardMappings ?? {}));
+      })
+    );
+  }
+
+  getPluggyImportKeys(): Observable<string[]> {
+    return this.afAuth.authState.pipe(
+      switchMap((user) => {
+        if (!user) return of([]);
+        return this.firestore.collection<{ accountId: string; transactionId: string }>(
+          `users/${user.uid}/pluggyImports`
+        ).valueChanges().pipe(map((items) => items.map((item) => `${item.accountId}:${item.transactionId}`)));
+      })
+    );
+  }
+
+  markPluggyTransactionsImported(transactions: PluggyImportedTransactionRef[]): Observable<void> {
+    return new Observable<void>((observer) => {
+      this.uid().then(async (uid) => {
+        const unique = [...new Map(transactions.map((item) => [`${item.accountId}:${item.transactionId}`, item])).values()];
+        const collection = this.firestore.collection(`users/${uid}/pluggyImports`);
+        for (let offset = 0; offset < unique.length; offset += 400) {
+          const batch = this.firestore.firestore.batch();
+          for (const item of unique.slice(offset, offset + 400)) {
+            const docId = `${item.accountId}__${item.transactionId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+            batch.set(collection.doc(docId).ref, { ...item, importedAt: new Date().toISOString() }, { merge: true });
+          }
+          await batch.commit();
+        }
+      }).then(() => { observer.next(); observer.complete(); })
+        .catch((error) => observer.error(error));
+    });
+  }
+
+  savePluggyCardMappings(cardMappings: PluggyCardMappings): Observable<void> {
+    return new Observable<void>((observer) => {
+      this.uid().then((uid) => this.firestore.doc(`users/${uid}/${this.settingsCollection}/pluggy`)
+        .set({ cardMappings, updatedAt: new Date().toISOString() }, { merge: true }))
+        .then(() => { observer.next(); observer.complete(); })
+        .catch((error) => observer.error(error));
     });
   }
 

@@ -29,6 +29,13 @@ const FROM_EMAIL = process.env.FROM_EMAIL || 'no-reply@previsa.site';
 const FROM_NAME = process.env.FROM_NAME || 'Previsa';
 const APP_URL = process.env.APP_URL || 'https://previsa.web.app';
 
+// Personal Meu Pluggy integration. Keep all Pluggy credentials server-side and
+// scope this endpoint to the single Firebase account configured by the owner.
+const PLUGGY_CLIENT_ID = process.env.PLUGGY_CLIENT_ID || '';
+const PLUGGY_CLIENT_SECRET = process.env.PLUGGY_CLIENT_SECRET || '';
+const PLUGGY_OWNER_EMAIL = 'bruno.fagundes.paixao@gmail.com';
+let pluggyApiKeyCache = { value: '', expiresAt: 0 };
+
 const transporter = nodemailer.createTransport({
   host: SMTP_HOST,
   port: SMTP_PORT,
@@ -37,6 +44,263 @@ const transporter = nodemailer.createTransport({
     user: SMTP_USER,
     pass: SMTP_PASS,
   },
+});
+
+async function getPluggyApiKey() {
+  if (pluggyApiKeyCache.value && pluggyApiKeyCache.expiresAt > Date.now() + 60_000) {
+    return pluggyApiKeyCache.value;
+  }
+  const response = await fetch('https://api.pluggy.ai/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientId: PLUGGY_CLIENT_ID, clientSecret: PLUGGY_CLIENT_SECRET }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.apiKey) throw new Error('Não foi possível autenticar na Pluggy.');
+  pluggyApiKeyCache = { value: data.apiKey, expiresAt: Date.now() + 110 * 60_000 };
+  return data.apiKey;
+}
+
+async function pluggyGet(pathname, apiKey) {
+  const response = await fetch(`https://api.pluggy.ai${pathname}`, {
+    headers: { 'X-API-KEY': apiKey },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const code = data.codeDescription || data.code || 'UNKNOWN_ERROR';
+    const error = new Error(`Pluggy ${response.status} (${code}) em ${pathname.split('?')[0]}`);
+    error.pluggyStatus = response.status;
+    error.pluggyCode = code;
+    throw error;
+  }
+  return data;
+}
+
+async function pluggyPost(pathname, apiKey, payload) {
+  const response = await fetch(`https://api.pluggy.ai${pathname}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-KEY': apiKey },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const code = data.codeDescription || data.code || 'UNKNOWN_ERROR';
+    const error = new Error(`Pluggy ${response.status} (${code}) em ${pathname}`);
+    error.pluggyStatus = response.status;
+    error.pluggyCode = code;
+    throw error;
+  }
+  return data;
+}
+
+async function requirePluggyOwner(req, res, next) {
+  try {
+    const authorization = req.headers.authorization || '';
+    const idToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    if (!idToken) return res.status(401).json({ error: 'Faca login para continuar.' });
+    const decoded = await admin.auth().verifyIdToken(idToken);
+    if ((decoded.email || '').toLowerCase() !== PLUGGY_OWNER_EMAIL || decoded.email_verified !== true) {
+      return res.status(403).json({ error: 'A integracao Pluggy esta disponivel apenas para a conta autorizada.' });
+    }
+    req.pluggyUser = decoded;
+    next();
+  } catch (error) {
+    res.status(401).json({ error: 'Sessao invalida ou expirada. Entre novamente.' });
+  }
+}
+
+function pluggyConnectionsRef(uid) {
+  return admin.firestore().collection('users').doc(uid).collection('pluggyConnections');
+}
+
+async function listPluggyTransactions(accountId, apiKey, dateFrom, dateTo) {
+  const params = new URLSearchParams({ accountId });
+  if (dateFrom) params.set('dateFrom', dateFrom);
+  if (dateTo) params.set('dateTo', dateTo);
+  let next = '/v2/transactions?' + params.toString();
+  const results = [];
+  for (let page = 0; next && page < 100; page += 1) {
+    const data = await pluggyGet(next, apiKey);
+    results.push(...(data.results || []));
+    // Pluggy returns `next` as a query string (for example `?accountId=...&after=...`),
+    // so resolve it against the v2 transactions endpoint, not the API root.
+    const nextUrl = data.next ? new URL(data.next, 'https://api.pluggy.ai/v2/transactions') : null;
+    next = nextUrl ? nextUrl.pathname + nextUrl.search : '';
+  }
+  return results;
+}
+
+function getPluggyTransactionDescription(transaction) {
+  const originalDescription = transaction.description || transaction.descriptionRaw || 'Movimentação bancária';
+  const description = originalDescription
+    .replace(/^transfer[eê]ncia enviada\s*\/\s*/i, '')
+    .replace(/\s*\|\s*/g, ' | ')
+    .trim();
+  return { originalDescription, description: description || originalDescription };
+}
+
+app.post('/api/pluggy/connect-token', requirePluggyOwner, async (req, res) => {
+  try {
+    if (!PLUGGY_CLIENT_ID || !PLUGGY_CLIENT_SECRET) return res.status(503).json({ error: 'Pluggy is not configured on the server.' });
+    const apiKey = await getPluggyApiKey();
+    const result = await pluggyPost('/connect_token', apiKey, {
+      options: {
+        clientUserId: req.pluggyUser.uid,
+        avoidDuplicates: true,
+        products: ['ACCOUNTS', 'CREDIT_CARDS', 'TRANSACTIONS'],
+      },
+    });
+    res.json({ accessToken: result.accessToken });
+  } catch (error) {
+    console.error('[pluggy] connect token failed:', error.message);
+    res.status(502).json({ error: 'Could not start a Pluggy connection.' });
+  }
+});
+
+app.post('/api/pluggy/connections', requirePluggyOwner, async (req, res) => {
+  try {
+    const itemId = typeof req.body?.itemId === 'string' ? req.body.itemId : '';
+    if (!/^[0-9a-f-]{36}$/i.test(itemId)) return res.status(400).json({ error: 'Invalid connection ID.' });
+    const apiKey = await getPluggyApiKey();
+    const item = await pluggyGet(`/items/${encodeURIComponent(itemId)}`, apiKey);
+    // This endpoint is owner-only. Accept legacy Items from this Pluggy app,
+    // created before clientUserId was assigned, so the owner can migrate them.
+    if (item.clientUserId && item.clientUserId !== req.pluggyUser.uid) {
+      return res.status(403).json({ error: 'This connection does not belong to this Previsa account.' });
+    }
+    const connection = {
+      itemId,
+      name: item.connector?.name || 'Financial institution',
+      status: item.executionStatus || item.status || 'PENDING',
+      createdAt: item.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await pluggyConnectionsRef(req.pluggyUser.uid).doc(itemId).set(connection, { merge: true });
+    res.json({ connection });
+  } catch (error) {
+    console.error('[pluggy] connection registration failed:', error.message);
+    res.status(error.pluggyStatus === 404 ? 404 : 502).json({ error: 'Could not save the connection. Refresh the list and try again.' });
+  }
+});
+
+app.get('/api/pluggy/connections', requirePluggyOwner, async (req, res) => {
+  try {
+    const snapshot = await pluggyConnectionsRef(req.pluggyUser.uid).orderBy('createdAt', 'desc').get();
+    res.json({ connections: snapshot.docs.map((doc) => doc.data()) });
+  } catch (error) {
+    console.error('[pluggy] connections list failed:', error.message);
+    res.status(500).json({ error: 'Could not load Pluggy connections.' });
+  }
+});
+
+app.get('/api/pluggy/accounts', requirePluggyOwner, async (req, res) => {
+  try {
+    if (!PLUGGY_CLIENT_ID || !PLUGGY_CLIENT_SECRET) {
+      return res.status(503).json({ error: 'Pluggy is not configured on the server.' });
+    }
+    const apiKey = await getPluggyApiKey();
+    const connectionSnapshot = await pluggyConnectionsRef(req.pluggyUser.uid).get();
+    const connectionDocs = connectionSnapshot.docs;
+    const accountPages = await Promise.all(connectionDocs.map((doc) =>
+      pluggyGet(`/accounts?itemId=${encodeURIComponent(doc.id)}&pageSize=500`, apiKey)
+    ));
+    const accounts = accountPages.flatMap((page, index) => (page.results || [])
+      .filter((account) => ['BANK', 'CREDIT'].includes(account.type))
+      .map((account) => ({
+        id: account.id,
+        name: account.name || 'Conta Pluggy',
+        number: account.number || '',
+        type: account.type,
+        subtype: account.subtype || '',
+        itemName: connectionDocs[index].data().name || 'Instituição conectada',
+        currencyCode: account.currencyCode || 'BRL',
+      })));
+    res.json({ accounts });
+  } catch (error) {
+    console.error('[pluggy] card accounts list failed:', error.message);
+    res.status(502).json({ error: 'Could not load the connected Pluggy card accounts.' });
+  }
+});
+
+app.post('/api/pluggy/income-candidates', requirePluggyOwner, async (req, res) => {
+  try {
+    if (!PLUGGY_CLIENT_ID || !PLUGGY_CLIENT_SECRET) {
+      return res.status(503).json({ error: 'A integra��o pessoal com Meu Pluggy ainda n�o est� configurada no servidor.' });
+    }
+    const { dateFrom, dateTo } = req.body || {};
+    const validDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    if ((dateFrom && !validDate(dateFrom)) || (dateTo && !validDate(dateTo))) {
+      return res.status(400).json({ error: 'Informe o período das movimentações no formato AAAA-MM-DD.' });
+    }
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      return res.status(400).json({ error: 'A data inicial precisa ser anterior à data final.' });
+    }
+
+    const apiKey = await getPluggyApiKey();
+    const connectionSnapshot = await pluggyConnectionsRef(req.pluggyUser.uid).get();
+    const accounts = [];
+    for (const itemId of connectionSnapshot.docs.map((doc) => doc.id)) {
+      const data = await pluggyGet(`/accounts?itemId=${encodeURIComponent(itemId)}&pageSize=500`, apiKey);
+      accounts.push(...(data.results || []));
+    }
+
+    const transactionsByAccount = await Promise.all(accounts.map(async (account) => ({
+      account,
+      transactions: await listPluggyTransactions(account.id, apiKey, dateFrom, dateTo),
+    })));
+    const candidates = transactionsByAccount.flatMap(({ account, transactions }) => transactions
+      .filter((transaction) => {
+        if (!['BANK', 'CREDIT'].includes(account.type)) return false;
+        if (!['CREDIT', 'DEBIT'].includes(transaction.type)) return false;
+        // Keep pending bank transactions too: recent debit-card authorizations
+        // may be returned as PENDING before the institution settles them.
+        // On cards, only DEBIT is a purchase. CREDIT is a payment/refund.
+        if (account.type === 'CREDIT' && transaction.type !== 'DEBIT') return false;
+        return true;
+      })
+      .map((transaction) => {
+        const metadata = transaction.creditCardMetadata || {};
+        const descriptions = getPluggyTransactionDescription(transaction);
+        return {
+          id: transaction.id,
+          date: transaction.date,
+          amount: Math.abs(Number(transaction.amount ?? transaction.amountInAccountCurrency) || 0),
+          ...descriptions,
+          account: account.name || account.type || 'Conta bancária',
+          accountId: account.id,
+          accountType: account.type,
+          accountSubtype: account.subtype || '',
+          accountNumber: account.number || '',
+          direction: transaction.type,
+          status: transaction.status || '',
+          currencyCode: transaction.currencyCode || account.currencyCode || 'BRL',
+          installmentNumber: metadata.installmentNumber ?? transaction.installmentNumber ?? null,
+          totalInstallments: metadata.totalInstallments ?? transaction.totalInstallments ?? null,
+          purchaseDate: metadata.purchaseDate || transaction.purchaseDate || null,
+          billId: metadata.billId || transaction.billId || null,
+        };
+      })
+      .filter((transaction) => transaction.amount > 0 && transaction.date && transaction.currencyCode === 'BRL'))
+      // Results arrive grouped by account. Sort across all accounts so recent
+      // card purchases aren't hidden behind an older bank-account history.
+      .sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime());
+
+    res.json({
+      accounts: accounts.map((account) => ({
+        id: account.id,
+        name: account.name || account.type,
+        type: account.type,
+        subtype: account.subtype || '',
+        number: account.number || '',
+        currencyCode: account.currencyCode || 'BRL',
+      })),
+      transactions: candidates,
+    });
+  } catch (error) {
+    console.error('[pluggy] import preview failed:', error.message);
+    const status = error.pluggyStatus === 401 || error.pluggyStatus === 403 ? 502 : 500;
+    res.status(status).json({ error: error.message || 'Não foi possível consultar as entradas bancárias.' });
+  }
 });
 
 // ── Email template ──────────────────────────────────────────────────────────

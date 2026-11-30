@@ -46,7 +46,7 @@
       </button>
     </div>
     <div class="cards-toolbar-actions">
-      <button type="button" class="cards-toolbar-btn cards-toolbar-btn--close" *ngIf="isInvoicePastClosingDate && pendingTotal > 0" [disabled]="isClosingInvoice" (click)="fecharFatura()">
+      <button type="button" class="cards-toolbar-btn cards-toolbar-btn--close" *ngIf="isInvoicePastClosingDate && pendingTotal > 0" [disabled]="isClosingInvoice" (click)="openCloseInvoiceModal()">
         {{ isClosingInvoice ? 'Fechando...' : 'Fechar fatura' }}
       </button>
       <button type="button" class="cards-toolbar-btn cards-toolbar-btn--add" (click)="openLaunchModal()">+ Nova despesa</button>
@@ -390,6 +390,53 @@
       <button type="button" class="btn-light" (click)="closeDeleteCardPrompt()" [disabled]="isDeletingCard">Cancelar</button>
       <button type="button" class="btn-primary series-action-delete-button" (click)="confirmDeleteCard()" [disabled]="isDeletingCard">
         {{ isDeletingCard ? 'Excluindo...' : 'Excluir cartão' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── CLOSE INVOICE MODAL ────────────────────────────────────────── -->
+<div class="series-action-modal" *ngIf="isCloseInvoiceModalOpen" role="dialog" aria-modal="true" aria-label="Fechar fatura">
+  <div class="launch-modal-backdrop" (click)="closeCloseInvoiceModal()"></div>
+
+  <div class="series-action-card panel">
+    <h3>Fechar fatura</h3>
+
+    <div class="close-invoice-summary">
+      <span class="close-invoice-summary-label">Valor atual da fatura</span>
+      <strong class="close-invoice-summary-value">{{ formatCurrency(launchTotal) }}</strong>
+    </div>
+
+    <label class="close-invoice-checkbox">
+      <input type="checkbox" [checked]="closeInvoiceUseActualValue" (change)="onCloseInvoiceUseActualChange($event)" />
+      Foi pago o valor atual
+    </label>
+
+    <div class="close-invoice-field" *ngIf="!closeInvoiceUseActualValue">
+      <label>
+        Valor pago (R$)
+        <input
+          type="text"
+          name="closeInvoiceAmount"
+          [ngModel]="closeInvoiceAmountInput"
+          (ngModelChange)="onCloseInvoiceAmountInputChange($event)"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="0,00"
+        />
+      </label>
+    </div>
+
+    <p class="close-invoice-preview" *ngIf="closeInvoiceAdjustmentLabel">
+      Será criado um {{ closeInvoiceAdjustmentLabel }} para igualar o total da fatura ao valor pago.
+    </p>
+
+    <p class="card-form-error" *ngIf="closeInvoiceError">{{ closeInvoiceError }}</p>
+
+    <div class="series-action-buttons">
+      <button type="button" class="btn-light" (click)="closeCloseInvoiceModal()" [disabled]="isClosingInvoice">Cancelar</button>
+      <button type="button" class="btn-primary" (click)="confirmCloseInvoice()" [disabled]="isClosingInvoice">
+        {{ isClosingInvoice ? 'Fechando...' : 'Confirmar fechamento' }}
       </button>
     </div>
   </div>

@@ -1,12 +1,156 @@
 <section class="config-tab">
   <div class="config-toolbar">
-    <h2>Preferências</h2>
+    <h2>{{ integrationsOnly ? 'Integrações' : 'Preferências' }}</h2>
   </div>
 
   <div class="config-content">
     <p class="config-error" *ngIf="errorMessage">{{ errorMessage }}</p>
 
-    <article class="config-section config-export">
+    <p class="config-error" *ngIf="integrationsOnly && !isPluggyOwner">A área de integrações MeuPluggy não está habilitada para esta conta.</p>
+
+
+
+    <article class="config-section pluggy-section" *ngIf="isPluggyOwner && integrationsOnly">
+      <header class="config-section-head">
+        <h3>Movimentações · Meu Pluggy</h3>
+        <p class="config-section-hint">
+          Débitos em conta entram como despesas e créditos como entradas. Compras no crédito vão para o cartão associado; quando o banco informa as parcelas, o Previsa projeta as restantes.
+        </p>
+      </header>
+      <div class="pluggy-connect-actions">
+        <button type="button" class="btn-primary" (click)="connectPluggyAccount()" [disabled]="isConnectingPluggy">
+          {{ isConnectingPluggy ? 'Conectando…' : (pluggyConnections.length ? 'Conectar outra conta' : 'Conectar conta bancária') }}
+        </button>
+      </div>
+      <div class="pluggy-connection-summary" *ngIf="pluggyConnections.length">
+        <span class="pluggy-connection-icon" [class.pluggy-connection-icon--warning]="!pluggyConnectionsHealthy" aria-hidden="true">
+          <svg *ngIf="pluggyConnectionsHealthy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+          <svg *ngIf="!pluggyConnectionsHealthy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        </span>
+        <span class="pluggy-connection-summary-text">
+          <strong>{{ pluggyConnections.length }} {{ pluggyConnections.length === 1 ? 'conexão' : 'conexões' }} MeuPluggy</strong>
+          <small>{{ pluggyConnectionStatusLabel }}</small>
+        </span>
+        <button type="button" class="pluggy-connection-details-toggle" (click)="showPluggyConnectionDetails = !showPluggyConnectionDetails" [attr.aria-expanded]="showPluggyConnectionDetails">
+          {{ showPluggyConnectionDetails ? 'Ocultar detalhes' : 'Ver detalhes' }}
+        </button>
+      </div>
+      <div class="pluggy-connection-details" *ngIf="showPluggyConnectionDetails">
+        <div class="pluggy-connection-row" *ngFor="let connection of pluggyConnections">
+          <span>{{ connection.name }}</span>
+          <small [class.pluggy-connection-status--success]="['SUCCESS', 'UPDATED'].includes(connection.status.toUpperCase())">{{ connection.status }}</small>
+        </div>
+      </div>
+      <div class="pluggy-filters">
+        <label>
+          <span>Período</span>
+          <select [(ngModel)]="pluggyPeriod" (ngModelChange)="onPluggyPeriodChanged()" name="pluggyPeriod" [disabled]="isLoadingPluggy || isImportingPluggy">
+            <option value="yesterday">Ontem</option>
+            <option value="last7Days">Últimos 7 dias</option>
+            <option value="last30Days">Últimos 30 dias</option>
+            <option value="currentMonth">Este mês</option>
+            <option value="previousMonth">Mês passado</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </label>
+        <div class="pluggy-range-control" *ngIf="pluggyPeriod === 'custom'">
+          <label>
+            <span>Intervalo de datas</span>
+            <button type="button" class="pluggy-range-input" (click)="showPluggyDateRangePicker = !showPluggyDateRangePicker" [attr.aria-expanded]="showPluggyDateRangePicker">
+              <span>{{ pluggyDateRangeLabel }}</span><span aria-hidden="true">?</span>
+            </button>
+          </label>
+          <div class="pluggy-range-popover" *ngIf="showPluggyDateRangePicker">
+            <label><span>In�cio</span><input type="date" [(ngModel)]="pluggyCustomDateFrom" name="pluggyDateFrom" /></label>
+            <label><span>Fim</span><input type="date" [(ngModel)]="pluggyCustomDateTo" name="pluggyDateTo" /></label>
+            <button type="button" class="btn-primary" (click)="applyPluggyDateRange()">Aplicar intervalo</button>
+          </div>
+        </div>
+      </div>
+      <div class="pluggy-ledger-toolbar">
+        <label class="pluggy-search-field">
+          <span aria-hidden="true">⌕</span>
+          <input type="search" [(ngModel)]="pluggySearchTerm" placeholder="Buscar transação..." aria-label="Buscar transação" />
+        </label>
+        <label class="pluggy-account-filter">
+          <span>Conta</span>
+          <select [(ngModel)]="pluggySelectedAccountId" name="pluggySelectedAccount">
+            <option value="">Todas as contas</option>
+            <option *ngFor="let account of pluggyAccounts" [value]="account.id">{{ account.itemName ? account.itemName + ' · ' : '' }}{{ account.name }}<ng-container *ngIf="account.number"> · final {{ account.number }}</ng-container><ng-container *ngIf="account.type === 'CREDIT'"> · Crédito</ng-container><ng-container *ngIf="account.type === 'BANK'"> · Corrente</ng-container></option>
+          </select>
+        </label>
+        <div class="pluggy-direction-filter" role="group" aria-label="Tipo de movimentação">
+          <button type="button" [class.active]="pluggyMovementFilter === 'all'" (click)="pluggyMovementFilter = 'all'">Todos</button>
+          <button type="button" [class.active]="pluggyMovementFilter === 'income'" (click)="pluggyMovementFilter = 'income'">Entradas</button>
+          <button type="button" [class.active]="pluggyMovementFilter === 'expenses'" (click)="pluggyMovementFilter = 'expenses'">Saídas</button>
+        </div>
+      </div>
+      <div class="pluggy-actions">
+        <button type="button" class="btn-primary" (click)="loadPluggyIncomeCandidates()" [disabled]="isLoadingPluggy || isImportingPluggy">
+          {{ isLoadingPluggy ? 'Consultando bancos…' : 'Buscar movimentações' }}
+        </button>
+        <button type="button" class="btn-light" *ngIf="hasAvailablePluggyCandidates" (click)="toggleAllPluggyCandidates()" [disabled]="isImportingPluggy">
+          {{ areAllImportablePluggyCandidatesSelected ? 'Desmarcar todas' : 'Selecionar todas' }}
+        </button>
+        <button type="button" class="btn-light" *ngIf="hasImportablePluggyCandidates" (click)="importSelectedPluggyCandidates()" [disabled]="isImportingPluggy">
+          {{ isImportingPluggy ? 'Salvando…' : 'Importar selecionadas' }}
+        </button>
+      </div>
+      <p class="pluggy-feedback" *ngIf="pluggyMessage">{{ pluggyMessage }}</p>
+      <label class="pluggy-imported-toggle" *ngIf="importedPluggyCandidateCount > 0"><input type="checkbox" [(ngModel)]="showImportedPluggyCandidates" /> Mostrar já importadas ({{ importedPluggyCandidateCount }})</label>
+      <p class="pluggy-feedback" *ngIf="pluggyCandidates.length">Exibindo {{ pluggyVisibleCandidates.length }} movimentação(ões) no filtro atual.</p>
+      <div class="pluggy-ledger-totals" *ngIf="pluggyCandidates.length">
+        <span class="pluggy-total-income">Entradas <strong>{{ formatPluggyAmount(pluggyIncomeTotal) }}</strong></span>
+        <span class="pluggy-total-expense">Saídas <strong>{{ formatPluggyAmount(pluggyExpenseTotal) }}</strong></span>
+      </div>
+      <p class="config-error" *ngIf="pluggyError">{{ pluggyError }}</p>
+      <p class="pluggy-feedback" *ngIf="pluggyConnectErrorDetails">{{ pluggyConnectErrorDetails }}</p>
+      <div class="pluggy-list" *ngIf="pluggyCandidates.length">
+        <section class="pluggy-day-group" *ngFor="let day of pluggyVisibleCandidateDays">
+          <header class="pluggy-day-header">
+            <strong>{{ day.day }}</strong>
+            <span>{{ day.weekday }}</span>
+          </header>
+          <label class="pluggy-row" *ngFor="let candidate of day.candidates">
+            <input type="checkbox" [(ngModel)]="candidate.selected" [name]="'pluggy-' + candidate.id" [disabled]="candidate.alreadyImported || isImportingPluggy || !isPluggyCandidateImportable(candidate)" />
+            <span class="pluggy-row-description">
+              <strong>{{ candidate.description }}</strong>
+              <small>{{ getPluggyCandidateKind(candidate) }}<ng-container *ngIf="candidate.status === 'PENDING'"> · pendente</ng-container> · {{ candidate.account }}<ng-container *ngIf="!isPluggyCandidateImportable(candidate)"> - Associe o cartão em Configurações</ng-container><ng-container *ngIf="candidate.alreadyImported"> · Já importada</ng-container></small>
+            </span>
+            <strong class="pluggy-row-amount" [class.pluggy-row-amount--income]="isPluggyIncome(candidate)">{{ formatSignedPluggyAmount(candidate) }}</strong>
+          </label>
+        </section>
+      </div>
+      <button type="button" class="btn-light pluggy-load-more" *ngIf="remainingPluggyMovementCount > 0" (click)="loadMorePluggyMovements()">
+        Mostrar mais 100 ({{ remainingPluggyMovementCount }} restantes)
+      </button>
+      <p class="pluggy-feedback" *ngIf="pluggyCandidates.length && !pluggyVisibleCandidates.length">Nenhuma movimentação corresponde a esses filtros.</p>
+    </article>
+
+    <article class="config-section pluggy-card-mapping-section" *ngIf="isPluggyOwner && integrationsOnly">
+      <details class="pluggy-card-mapping-details">
+        <summary><strong>Vínculo de cartões MeuPluggy</strong><small>{{ pluggyCardMappingSummary }}</small><span>Configurar</span></summary>
+
+        <div class="pluggy-card-mapping-toolbar">
+          <button type="button" class="btn-light" (click)="loadPluggyCardAccounts()" [disabled]="isLoadingPluggyAccounts">
+            {{ isLoadingPluggyAccounts ? 'Atualizando…' : 'Atualizar contas' }}
+          </button>
+        </div>
+        <p class="pluggy-feedback" *ngIf="isLoadingPluggyAccounts && !pluggyCreditAccounts.length">Carregando contas conectadas…</p>
+        <p class="pluggy-feedback" *ngIf="!isLoadingPluggyAccounts && !pluggyCreditAccounts.length">Nenhuma conta de crédito encontrada. Conecte o MeuPluggy na seção Movimentações e atualize esta lista.</p>
+        <p class="pluggy-feedback" *ngIf="pluggyMappingFeedback" role="status">{{ pluggyMappingFeedback }}</p>
+        <label class="pluggy-card-mapping-row" *ngFor="let account of pluggyCreditAccounts">
+          <span>{{ account.name }}<small *ngIf="account.number">Final {{ account.number }}</small></span>
+          <select [ngModel]="pluggyCardMappings[account.id] || ''" (ngModelChange)="onPluggyCardMappingChange(account.id, $event)" [name]="'pluggy-card-link-' + account.id">
+            <option value="">Selecione um cartão</option>
+            <option *ngFor="let card of pluggyAvailableCards" [ngValue]="card.id">{{ card.name }}</option>
+          </select>
+        </label>
+        <p class="config-error" *ngIf="pluggyMappingError" role="alert">{{ pluggyMappingError }}</p>
+      </details>
+    </article>
+
+    <article class="config-section config-export" *ngIf="!integrationsOnly">
       <header class="config-section-head">
         <h3>Exportar lançamentos</h3>
         <p class="config-section-hint">
@@ -51,7 +195,7 @@
       </div>
     </article>
 
-    <article class="config-section">
+    <article class="config-section" *ngIf="!integrationsOnly">
       <header class="config-section-head">
         <h3>Tags</h3>
         <p class="config-section-hint">

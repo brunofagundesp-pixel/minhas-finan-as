@@ -97,6 +97,10 @@
                 <span class="user-dropdown-item-icon">⚙️</span>
                 Configurações
               </button>
+              <button *ngIf="user.email?.toLowerCase() === 'bruno.fagundes.paixao@gmail.com' && user.emailVerified" class="user-dropdown-item" type="button" (click)="setActiveTab('integrations'); userMenuOpen = false">
+                <span class="user-dropdown-item-icon">↔</span>
+                Integrações
+              </button>
               <button class="user-dropdown-item" type="button" (click)="openFeedback(); userMenuOpen = false">
                 <span class="user-dropdown-item-icon">💬</span>
                 Feedback
@@ -731,6 +735,10 @@
 
   <section *ngIf="activeTab === 'config'" class="config-tab-view">
     <app-config-tab></app-config-tab>
+  </section>
+
+  <section *ngIf="activeTab === 'integrations'" class="config-tab-view">
+    <app-config-tab [integrationsOnly]="true"></app-config-tab>
   </section>
 
   <section

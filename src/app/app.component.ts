@@ -225,7 +225,7 @@ interface OnboardingStep {
   tip?: string;
 }
 
-type AppTab = 'entries' | 'dashboard' | 'cards' | 'goals' | 'investment' | 'config' | 'simulator';
+type AppTab = 'entries' | 'dashboard' | 'cards' | 'goals' | 'investment' | 'config' | 'integrations' | 'simulator';
 
 @Component({
   selector: 'app-ledger',

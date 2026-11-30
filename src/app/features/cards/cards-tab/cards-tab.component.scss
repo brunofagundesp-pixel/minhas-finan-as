@@ -1154,6 +1154,82 @@
   padding: 0;
 }
 
+/* ── Close invoice modal ──────────────────────────────────────────── */
+.close-invoice-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.close-invoice-summary-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.close-invoice-summary-value {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+}
+
+.close-invoice-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #65758b;
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+
+  input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    accent-color: #1f5cc2;
+    flex-shrink: 0;
+  }
+}
+
+.close-invoice-field {
+  display: grid;
+  gap: 6px;
+
+  label {
+    display: grid;
+    gap: 6px;
+    color: #65758b;
+    font-size: 0.85rem;
+  }
+
+  input {
+    height: 42px;
+    border: 1px solid #d4deeb;
+    border-radius: 10px;
+    padding: 0 12px;
+    font: inherit;
+    color: #213147;
+    background: #fbfdff;
+  }
+}
+
+.close-invoice-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef4ff;
+  border: 1px solid #d9e7ff;
+  color: #1b4f99;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
 /* ── MODAL ────────────────────────────────────────────────────────── */
 .card-modal {
   position: fixed;
@@ -1426,6 +1502,27 @@
   .series-action-cancel {
     color: var(--ink-soft);
     &:hover { color: var(--ink-strong); }
+  }
+
+  .close-invoice-summary {
+    background: var(--bg-strong);
+    border-color: var(--border);
+  }
+  .close-invoice-summary-label { color: var(--ink-soft); }
+  .close-invoice-summary-value { color: var(--ink-strong); }
+  .close-invoice-checkbox { color: var(--ink-soft); }
+  .close-invoice-field {
+    label { color: var(--ink-soft); }
+    input {
+      background: var(--bg-strong);
+      border-color: var(--border);
+      color: var(--ink-strong);
+    }
+  }
+  .close-invoice-preview {
+    background: #1f2440;
+    border-color: #35407a;
+    color: #a5b4f8;
   }
 
   // Modal action buttons inside cards tab

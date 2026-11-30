@@ -39,6 +39,12 @@ export class AuthService {
     this.enforceTrustedSessionWindow();
   }
 
+  async getCurrentUserIdToken(): Promise<string> {
+    const user = await this.afAuth.currentUser;
+    if (!user) throw new Error('Faça login para continuar.');
+    return user.getIdToken();
+  }
+
   /**
    * Tenta fazer login com email+senha. Se o usuário não existir, cria a conta.
    * Retorna `{ credential, isNewUser }` indicando se a conta foi criada agora.

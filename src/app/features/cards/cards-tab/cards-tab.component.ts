@@ -34,8 +34,6 @@ interface LaunchTagCatalogItem {
   color: string;
 }
 
-
-
 interface CardInvoiceDay {
   day: number;
   expense: number;
@@ -75,6 +73,11 @@ export class CardsTabComponent implements OnInit, OnDestroy {
   launchError: string | null = null;
   deletingLaunchIds = new Set<string>();
   isClosingInvoice = false;
+  isCloseInvoiceModalOpen = false;
+  closeInvoiceUseActualValue = true;
+  closeInvoiceAmountInput = '';
+  closeInvoiceAmount: number | null = null;
+  closeInvoiceError: string | null = null;
   isDeletingCard = false;
   activeLaunchMenuId: string | number | null = null;
   pendingDeleteLaunch: CardLaunch | null = null;
@@ -547,44 +550,142 @@ export class CardsTabComponent implements OnInit, OnDestroy {
     return today >= closing;
   }
 
-  fecharFatura(): void {
+  get closeInvoiceAdjustment(): number {
+    if (this.closeInvoiceUseActualValue || !this.closeInvoiceAmount) {
+      return 0;
+    }
+
+    return this.roundToCents(this.closeInvoiceAmount - this.launchTotal);
+  }
+
+  get closeInvoiceAdjustmentLabel(): string {
+    const diff = this.closeInvoiceAdjustment;
+    if (diff === 0) {
+      return '';
+    }
+
+    const sign = diff > 0 ? 'acréscimo' : 'ajuste';
+    return `${sign} de ${this.formatCurrency(diff)}`;
+  }
+
+  openCloseInvoiceModal(): void {
     if (!this.selectedCard || this.launchTotal <= 0 || this.isClosingInvoice) {
       return;
     }
 
-    const targets = this.selectedCardLaunches.filter((launch) => !!launch.id && !launch.paid);
-    const paidAt = this.getTodayInputDate();
-    this.isClosingInvoice = true;
-    this.launchError = null;
+    this.closeInvoiceUseActualValue = true;
+    this.closeInvoiceAmountInput = '';
+    this.closeInvoiceAmount = null;
+    this.closeInvoiceError = null;
+    this.isCloseInvoiceModalOpen = true;
+  }
 
-    const finish = (): void => {
-      this.isClosingInvoice = false;
-      this.showCloseInvoiceFeedback('Fatura fechada. Lançamentos marcados como pagos.');
-    };
-
-    if (!targets.length) {
-      finish();
+  closeCloseInvoiceModal(): void {
+    if (this.isClosingInvoice) {
       return;
     }
 
-    const updates = targets.map((launch) => this.api.updateCardLaunch({
+    this.isCloseInvoiceModalOpen = false;
+    this.closeInvoiceUseActualValue = true;
+    this.closeInvoiceAmountInput = '';
+    this.closeInvoiceAmount = null;
+    this.closeInvoiceError = null;
+  }
+
+  onCloseInvoiceUseActualChange(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.closeInvoiceUseActualValue = checked;
+    this.closeInvoiceError = null;
+  }
+
+  onCloseInvoiceAmountInputChange(rawValue: string): void {
+    const masked = this.maskCurrencyFromDigits(rawValue);
+    this.closeInvoiceAmountInput = masked.display;
+    this.closeInvoiceAmount = masked.amount;
+    this.closeInvoiceError = null;
+  }
+
+  confirmCloseInvoice(): void {
+    if (!this.selectedCard || this.isClosingInvoice) {
+      return;
+    }
+
+    if (!this.closeInvoiceUseActualValue) {
+      if (!this.closeInvoiceAmount || this.closeInvoiceAmount <= 0) {
+        this.closeInvoiceError = 'Informe um valor pago maior que zero.';
+        return;
+      }
+    }
+
+    const paidAt = this.getTodayInputDate();
+    const targets = this.selectedCardLaunches.filter((launch) => !!launch.id && !launch.paid);
+    this.isClosingInvoice = true;
+    this.closeInvoiceError = null;
+
+    const finish = (): void => {
+      this.isClosingInvoice = false;
+      this.isCloseInvoiceModalOpen = false;
+      this.closeInvoiceUseActualValue = true;
+      this.closeInvoiceAmountInput = '';
+      this.closeInvoiceAmount = null;
+      this.closeInvoiceError = null;
+      this.showCloseInvoiceFeedback('Fatura fechada. Lançamentos marcados como pagos.');
+    };
+
+    const updates$ = targets.map((launch) => this.api.updateCardLaunch({
       ...launch,
       paid: true,
       paidAt,
     }));
 
-    forkJoin(updates).subscribe({
+    let adjustment$: ReturnType<FinanceApiService['createCardLaunch']> | null = null;
+    if (!this.closeInvoiceUseActualValue) {
+      const diff = this.roundToCents((this.closeInvoiceAmount ?? 0) - this.launchTotal);
+      if (diff !== 0) {
+        adjustment$ = this.api.createCardLaunch({
+          cardId: this.selectedCardId!,
+          amount: diff,
+          date: paidAt,
+          invoiceMonthRef: this.formatInvoiceMonthRef(this.invoiceMonth),
+          repeatMode: 'single',
+          paid: true,
+          paidAt,
+          account: '',
+          description: 'Ajuste de fatura',
+          notes: `Valor pago: ${this.formatCurrency(this.closeInvoiceAmount ?? 0)} (lançado: ${this.formatCurrency(this.launchTotal)}).`,
+          tags: '',
+        });
+      }
+    }
+
+    const requests$ = [...updates$, ...(adjustment$ ? [adjustment$] : [])];
+
+    if (!requests$.length) {
+      finish();
+      return;
+    }
+
+    forkJoin(requests$).subscribe({
       next: (saved) => {
         const savedById = new Map(saved.map((item) => [String(item.id), item]));
+        const existingIds = new Set(this.launches.map((launch) => String(launch.id)));
+
         this.launches = this.launches.map((launch) => {
           const id = String(launch.id);
           return savedById.get(id) ?? launch;
         });
+
+        for (const item of saved) {
+          if (!existingIds.has(String(item.id))) {
+            this.launches.unshift(item);
+          }
+        }
+
         finish();
       },
       error: () => {
         this.isClosingInvoice = false;
-        this.launchError = 'Não foi possivel fechar a fatura. Tente novamente.';
+        this.closeInvoiceError = 'Não foi possivel fechar a fatura. Tente novamente.';
       }
     });
   }
@@ -1761,6 +1862,10 @@ export class CardsTabComponent implements OnInit, OnDestroy {
 
   formatCurrency(value: number): string {
     return this.currencyFormatter.format(Number.isFinite(value) ? value : 0);
+  }
+
+  private roundToCents(value: number): number {
+    return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
   }
 
   private buildInstallmentLaunches(baseLaunch: Omit<CardLaunch, 'id'>, installmentCount: number): CardLaunch[] {
