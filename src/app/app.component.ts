@@ -588,6 +588,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   // CD reconstroi todas as projecoes diarias, o que com varios meses + eventos
   // congela a aba. A invalidacao usa uma assinatura barata baseada nos dados de
   // entrada (definicoes, cards, lancamentos).
+  private escapeListener: ((event: KeyboardEvent) => void) | null = null;
   private summariesCache: MonthSummary[] | null = null;
   private summariesCacheSignature = '';
   private investmentWithdrawnCache: Map<string, number> | null = null;
@@ -681,6 +682,19 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       .pipe(filter((event) => event instanceof NavigationEnd))
       .subscribe(() => this.syncDayDetailsFromUrl());
     this.syncDayDetailsFromUrl();
+
+    // Esc fecha a tela de detalhes do dia (/lancamentos/:monthKey/:day) e volta
+    // para /lancamentos. Campos de texto e modais ficam de fora: neles o Esc já
+    // pertence à edição/modal aberto, e fechar o dia junto perderia o contexto.
+    this.escapeListener = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' && event.key !== 'Esc') return;
+      if (!this.activeDayDetails) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (document.querySelector('.launch-modal, .series-action-modal')) return;
+      this.closeDayDetails();
+    };
+    document.addEventListener('keydown', this.escapeListener);
 
     // Fix iOS Safari: the virtual keyboard shrinks the visual viewport but
     // position:fixed elements stay anchored to the layout viewport.
@@ -793,6 +807,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.escapeListener) {
+      document.removeEventListener('keydown', this.escapeListener);
+      this.escapeListener = null;
+    }
     this.routerSubscription?.unsubscribe();
     this.destroyMonthCharts();
   }
@@ -1329,10 +1347,16 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const month = this.dashboardSelectedMonth;
     if (!month || !month.projection.length) return null;
 
+    const daysInMonth = new Date(month.year, month.monthNumber, 0).getDate();
     let maxDay: { day: number; amount: number } | null = null;
 
     for (const proj of month.projection) {
-      const outflow = proj.expense + proj.fixedCost + proj.cardExpense + proj.investment;
+      // projection sempre tem 31 posicoes; ignora os dias que nao existem no mes.
+      if (proj.day > daysInMonth) break;
+      // `expense` ja inclui as faturas de cartao projetadas (`cardExpense`),
+      // entao somar `cardExpense` de novo inflava o total. Mantem o mesmo
+      // criterio de "Saidas" do detalhe do dia (expense + fixedCost).
+      const outflow = proj.expense + proj.fixedCost;
       if (outflow <= 0) continue;
       if (!maxDay || outflow > maxDay.amount) {
         maxDay = { day: proj.day, amount: outflow };
@@ -1343,16 +1367,16 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   get dashboardCardSummaries(): DashboardCardSummary[] {
-    const signature = `${this.cards.length}|${this.cardLaunches.length}|${this.windowStartIndex}|${this.cardLaunches.reduce((s, l) => s + (l.amount || 0) + (l.paid ? 1 : 0), 0).toFixed(2)}`;
+    const selectedMonth = this.dashboardSelectedMonth;
+    const selectedMonthKey = selectedMonth ? `${selectedMonth.year}-${selectedMonth.monthNumber}` : 'current';
+    const signature = `${selectedMonthKey}|${this.cards.length}|${this.cardLaunches.length}|${this.windowStartIndex}|${this.cardLaunches.reduce((s, l) => s + (l.amount || 0) + (l.paid ? 1 : 0), 0).toFixed(2)}`;
     if (this.dashboardCardSummariesCache && signature === this.dashboardCardSummariesSignature) {
       return this.dashboardCardSummariesCache;
     }
 
-    const todayRef = this.getTodayInputDate();
-
     const result = this.cards
       .map((card) => {
-        const invoiceMonth = this.getCardInvoiceMonthForDate(todayRef, card);
+        const invoiceMonth = this.getDashboardInvoiceMonth(card);
         const launches = this.cardLaunches.filter((launch) => {
           if (String(launch.cardId) !== String(card.id)) {
             return false;
@@ -2143,6 +2167,74 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     return month.totalExpenses + month.totalInvestments + month.totalFixedCosts;
   }
 
+  getMonthCostOfLiving(month: MonthSummary): number {
+    return Number((month.totalOtherExpenses + month.totalCardExpenses + month.totalFixedCosts).toFixed(2));
+  }
+
+  getMonthCostOfIncomePercent(month: MonthSummary): number {
+    if (month.totalIncome <= 0) {
+      return 0;
+    }
+
+    return Math.round((this.getMonthCostOfLiving(month) / month.totalIncome) * 100);
+  }
+
+  getMonthSavedPercent(month: MonthSummary): number {
+    if (month.totalIncome <= 0) {
+      return 0;
+    }
+
+    return Math.max(0, Number(((month.totalInvestments / month.totalIncome) * 100).toFixed(1)));
+  }
+
+  getMonthSavedGoalProgress(month: MonthSummary): number {
+    // Neste card a meta de 30% equivale à barra cheia (100%).
+    return Math.max(0, Math.min(100, Math.round((this.getMonthSavedPercent(month) / 30) * 100)));
+  }
+
+  getMonthSavedGoalBadgeClass(month: MonthSummary): string {
+    const progress = this.getMonthSavedGoalProgress(month);
+    if (progress >= 100) return 'dashboard-badge--positive';
+    if (progress >= 50) return 'dashboard-badge--warning';
+    if (progress > 0) return 'dashboard-badge--negative';
+    return 'dashboard-badge--neutral';
+  }
+
+  getMonthSavedGoalBadgeLabel(month: MonthSummary): string {
+    const progress = this.getMonthSavedGoalProgress(month);
+    if (progress >= 100) return 'Meta batida';
+    if (progress > 0) return 'Abaixo da meta';
+    return 'Sem aportes';
+  }
+
+  getMonthAverageDailySpendDays(month: MonthSummary): number {
+    const daysInMonth = new Date(month.year, month.monthNumber, 0).getDate();
+    const now = new Date();
+
+    if (month.year === now.getFullYear() && month.monthNumber === now.getMonth() + 1) {
+      return Math.max(1, Math.min(daysInMonth, now.getDate()));
+    }
+
+    return daysInMonth;
+  }
+
+  getMonthAverageDailySpend(month: MonthSummary): number {
+    const days = this.getMonthAverageDailySpendDays(month);
+    if (days <= 0) {
+      return 0;
+    }
+
+    // Diário médio considera apenas os lançamentos marcados como diária.
+    return Number((month.totalFixedCosts / days).toFixed(2));
+  }
+
+  getMonthPerformanceToneClass(month: MonthSummary): string {
+    const performance = this.getMonthPerformance(month);
+    if (performance < 0) return 'dashboard-kpi-value--negative';
+    if (performance === 0) return 'dashboard-kpi-value--neutral';
+    return 'dashboard-kpi-value--positive';
+  }
+
   getMonthOutflowRiskClass(month: MonthSummary): string {
     const outflow = this.getMonthTotalOutflow(month);
     const income = month.totalIncome;
@@ -2648,9 +2740,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
     this.setActiveTab('cards');
     this.cdr.detectChanges();
-    setTimeout(() => {
-      this.cardsTab?.focusInvoiceMonth(forecast.cardId, entry.monthYear, entry.monthNumber);
-    }, 0);
+    this.focusCardsInvoiceWithRetry(forecast.cardId, entry.monthYear, entry.monthNumber);
   }
 
   goToCardInvoice(cardId: string | number, year: number, monthNumber: number): void {
@@ -2658,9 +2748,18 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.closeDayEntryMenu();
     this.setActiveTab('cards');
     this.cdr.detectChanges();
-    setTimeout(() => {
-      this.cardsTab?.focusInvoiceMonth(cardId, year, monthNumber);
-    }, 0);
+    this.focusCardsInvoiceWithRetry(cardId, year, monthNumber);
+  }
+
+  private focusCardsInvoiceWithRetry(cardId: string | number, year: number, monthNumber: number, attempt = 0): void {
+    if (this.cardsTab) {
+      this.cardsTab.focusInvoiceMonth(cardId, year, monthNumber);
+      return;
+    }
+    if (attempt >= 5) {
+      return;
+    }
+    setTimeout(() => this.focusCardsInvoiceWithRetry(cardId, year, monthNumber, attempt + 1), 120);
   }
 
   isPayingInvoice(cardId: string, year: number, monthNumber: number): boolean {
@@ -2707,6 +2806,20 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     if (balance <= 1000) return 'ledger-balance--low';
     if (balance <= 2000) return 'ledger-balance--mid';
     return 'ledger-balance--high';
+  }
+
+  getMonthResultBadgeClass(month: MonthSummary): string {
+    const performance = this.getMonthPerformance(month);
+    if (performance < 0) return 'dashboard-badge--negative';
+    if (performance === 0) return 'dashboard-badge--neutral';
+    return 'dashboard-badge--positive';
+  }
+
+  getMonthResultBadgeLabel(month: MonthSummary): string {
+    const performance = this.getMonthPerformance(month);
+    if (performance < 0) return 'Déficit';
+    if (performance === 0) return 'Neutro';
+    return 'Sobra';
   }
 
   get isEditingLaunch(): boolean {
@@ -6910,6 +7023,28 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     if (result) return result;
     const today = new Date();
     return { year: today.getFullYear(), month: today.getMonth() + 1 };
+  }
+
+  /**
+   * Fatura mostrada no Dashboard: a fatura cujo vencimento cai no mes
+   * selecionado no filtro. Sem mes selecionado, usa a fatura corrente.
+   */
+  private getDashboardInvoiceMonth(card: CreditCard): { year: number; month: number } {
+    const selected = this.dashboardSelectedMonth;
+    if (!selected) {
+      return this.getCardInvoiceMonthForDate(this.getTodayInputDate(), card);
+    }
+
+    for (let offset = 1; offset <= 3; offset += 1) {
+      const candidateDate = new Date(selected.year, selected.monthNumber - 1 - offset, 1);
+      const candidate = { year: candidateDate.getFullYear(), month: candidateDate.getMonth() + 1 };
+      const dueDate = this.getDueDateForInvoiceMonth(candidate, card);
+      if (dueDate.getFullYear() === selected.year && dueDate.getMonth() + 1 === selected.monthNumber) {
+        return candidate;
+      }
+    }
+
+    return this.getCardInvoiceMonthForDate(this.getTodayInputDate(), card);
   }
 
   /**

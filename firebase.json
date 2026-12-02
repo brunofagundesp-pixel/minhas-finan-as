@@ -9,9 +9,25 @@
     ],
     "rewrites": [
       {
+        "source": "/api/**",
+        "function": "api"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
+    ]
+  },
+  "functions": {
+    "source": "server",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "service-account.json",
+      "*.key.json",
+      ".env",
+      ".env.*",
+      "*.log"
     ]
   },
   "firestore": {

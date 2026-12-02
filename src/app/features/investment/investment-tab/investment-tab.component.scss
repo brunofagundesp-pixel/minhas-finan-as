@@ -522,6 +522,78 @@
   line-height: 1.2;
 }
 
+.investment-card__value--good { color: #0f9f78; }
+.investment-card__value--warning { color: #d97706; }
+.investment-card__value--danger { color: #e3516e; }
+
+/* ── DRAWER DE APORTE ───────────────────────────────────────────── */
+.investment-contribution-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.investment-contribution-drawer__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(19, 28, 41, 0.46);
+}
+
+.investment-contribution-drawer__panel {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  background: var(--surface, #ffffff);
+  border-left: 1px solid var(--border, #dbe2ec);
+  box-shadow: -24px 0 48px rgba(19, 28, 41, 0.24);
+  animation: investment-drawer-in 220ms ease-out;
+}
+
+.investment-contribution-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  h3 {
+    margin: 0;
+    font-size: 1.25rem;
+    color: var(--ink-strong);
+  }
+}
+
+@keyframes investment-drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.investment-contribute-btn {
+  height: 40px;
+  border-radius: 10px;
+  padding: 0 18px;
+  border: 0;
+  background: linear-gradient(135deg, #2d6cdf, #56b5ff);
+  color: #fff;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { filter: brightness(1.05); }
+}
+
 .investment-card__text {
   margin: 0;
   color: var(--ink-soft);
@@ -873,6 +945,9 @@
 
   select,
   input {
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
     height: 48px;
     border: 1px solid #d4dae5;
     border-radius: 10px;
@@ -1013,6 +1088,10 @@
   padding-top: 4px;
 }
 
+.investment-contribution-form--drawer {
+  grid-template-columns: 1fr;
+}
+
 .investment-contribution-form .investment-withdrawal-error,
 .investment-contribution-form .investment-withdrawal-actions {
   grid-column: 1 / -1;
@@ -1056,7 +1135,8 @@
   select,
   input {
     flex: 1;
-    min-width: 160px;
+    min-width: 0;
+    box-sizing: border-box;
     height: 48px;
     border: 1px solid #d4dae5;
     border-radius: 10px;

@@ -4,6 +4,13 @@
     <div class="investment-toolbar-right">
       <button
         type="button"
+        class="investment-contribute-btn"
+        (click)="openContributionDrawer()"
+      >
+        Investir este mês
+      </button>
+      <button
+        type="button"
         class="investment-withdraw-btn"
         *ngIf="hasWithdrawableInvestments"
         (click)="openWithdrawalModal()"
@@ -83,7 +90,11 @@
               {{ currentSavingsStatusLabel }}
             </span>
           </div>
-          <strong class="investment-card__value">{{ formatPercent(currentMonthSavingsRate) }}</strong>
+          <strong class="investment-card__value"
+            [class.investment-card__value--good]="currentSavingsStatus === 'good'"
+            [class.investment-card__value--warning]="currentSavingsStatus === 'warning'"
+            [class.investment-card__value--danger]="currentSavingsStatus === 'low'"
+          >{{ formatPercent(currentMonthSavingsRate) }}</strong>
           <div class="investment-progress" [title]="savingsTargetLabel(currentMonthSavingsRate)">
             <div class="investment-progress__track">
               <div
@@ -110,106 +121,7 @@
         </article>
       </section>
 
-      <section class="investment-contribution panel">
-        <header class="investment-section-head">
-          <div>
-            <p class="eyebrow">aporte mensal</p>
-            <h3>Quanto investir este mês?</h3>
-          </div>
-          <div class="investment-section-head-actions">
-            <span class="investment-info" title="Projeção baseada na receita do mês atual, com recomendação de guardar entre 20% e 30%.">?</span>
-            <button
-              type="button"
-              class="investment-section-toggle"
-              (click)="toggleSection('contribution')"
-              [attr.aria-expanded]="!isSectionCollapsed('contribution')"
-              aria-label="Expandir ou minimizar seção"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-          </div>
-        </header>
 
-        <ng-container *ngIf="!isSectionCollapsed('contribution')">
-        <div class="investment-contribution-projection">
-          <div class="investment-contribution-projection__income">
-            <span class="investment-kicker">Receita do mês atual</span>
-            <strong class="investment-contribution-projection__income-value">{{ formatCurrency(currentMonthIncome) }}</strong>
-          </div>
-          <div class="investment-contribution-projection__target">
-            <span class="investment-badge investment-badge--good">20% · {{ formatCurrency(projectedTwentyPercent) }}</span>
-            <span class="investment-badge investment-badge--good">30% · {{ formatCurrency(projectedThirtyPercent) }}</span>
-          </div>
-        </div>
-
-        <form class="investment-contribution-form" (ngSubmit)="submitContribution()">
-          <label class="investment-withdrawal-field">
-            Valor do aporte
-            <input
-              type="text"
-              name="contributionAmount"
-              [ngModel]="contributionAmountInput"
-              (ngModelChange)="onContributionAmountInputChange($event)"
-              inputmode="numeric"
-              autocomplete="off"
-              placeholder="0,00"
-            />
-          </label>
-
-          <label class="investment-withdrawal-field">
-            Descrição
-            <input type="text" name="contributionDescription" [(ngModel)]="contributionDescription" maxlength="60" placeholder="Aporte mensal" />
-          </label>
-
-          <label class="investment-withdrawal-field">
-            Data do primeiro aporte
-            <input type="date" name="contributionStartDate" [(ngModel)]="contributionStartDate" />
-          </label>
-
-          <div class="investment-withdrawal-field">
-            <span class="investment-contribution-label">Recorrência</span>
-            <div class="investment-contribution-segments">
-              <button type="button" [class.active]="contributionRecurrenceKind === 'single'" (click)="setContributionRecurrence('single')">Único</button>
-              <button type="button" [class.active]="contributionRecurrenceKind === 'installment'" (click)="setContributionRecurrence('installment')">Parcelado</button>
-              <button type="button" [class.active]="contributionRecurrenceKind === 'fixed'" (click)="setContributionRecurrence('fixed')">Fixo mensal</button>
-            </div>
-          </div>
-
-          <label class="investment-withdrawal-field" *ngIf="contributionRecurrenceKind === 'installment'">
-            Nº de parcelas (meses)
-            <input type="number" name="contributionInstallments" [(ngModel)]="contributionInstallments" min="1" step="1" />
-          </label>
-
-          <div class="investment-withdrawal-field">
-            <span class="investment-contribution-label">Categoria (opcional)</span>
-            <ng-container *ngIf="!isCreatingContributionTag; else contributionNewTagInline">
-              <div class="investment-contribution-tag-row">
-                <select name="contributionTag" [ngModel]="contributionTag" (ngModelChange)="contributionTag = $event">
-                  <option [ngValue]="''">Sem categoria…</option>
-                  <option *ngFor="let tag of availableTags" [ngValue]="tag.name">{{ tag.name }}</option>
-                </select>
-                <button type="button" class="investment-contribution-tag-add" (click)="startCreatingContributionTag()">+ Nova</button>
-              </div>
-            </ng-container>
-            <ng-template #contributionNewTagInline>
-              <div class="investment-contribution-tag-row">
-                <input type="text" name="newContributionTagInput" [(ngModel)]="newContributionTagInput" maxlength="30" placeholder="Nome da categoria" />
-                <button type="button" class="investment-contribution-tag-add" (click)="confirmCreatingContributionTag()" [disabled]="!newContributionTagInput.trim()">Criar</button>
-                <button type="button" class="investment-contribution-tag-add" (click)="cancelCreatingContributionTag()">Cancelar</button>
-              </div>
-            </ng-template>
-          </div>
-
-          <p class="investment-withdrawal-error" *ngIf="contributionError">{{ contributionError }}</p>
-
-          <div class="investment-withdrawal-actions">
-            <button type="submit" class="investment-withdrawal-btn investment-withdrawal-btn--primary" [disabled]="isSavingContribution">
-              {{ isSavingContribution ? 'Salvando...' : 'Registrar aporte' }}
-            </button>
-          </div>
-        </form>
-        </ng-container>
-      </section>
 
       <section class="investment-emergency panel">
         <header class="investment-section-head">
@@ -576,4 +488,106 @@
       </div>
     </form>
   </div>
+
+  <div
+    class="investment-contribution-drawer"
+    *ngIf="isContributionDrawerOpen"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Registrar aporte de investimento"
+  >
+    <div class="investment-contribution-drawer__backdrop" (click)="closeContributionDrawer()"></div>
+    <aside class="investment-contribution-drawer__panel">
+      <header class="investment-contribution-drawer__head">
+        <div>
+          <p class="eyebrow">aporte mensal</p>
+          <h3>Quanto investir este mês?</h3>
+        </div>
+        <button type="button" class="investment-withdrawal-close" (click)="closeContributionDrawer()" aria-label="Fechar">×</button>
+      </header>
+
+      <p class="investment-withdrawal-text" *ngIf="contributionFeedback">{{ contributionFeedback }}</p>
+
+      <div class="investment-contribution-projection">
+        <div class="investment-contribution-projection__income">
+                      <span class="investment-kicker">Receita de {{ currentMonthLabel }}</span>
+            <strong class="investment-contribution-projection__income-value">{{ formatCurrency(currentMonthTotalIncome) }}</strong>
+            <span class="investment-badge investment-badge--muted">tudo que entra no mês</span>
+        </div>
+        <div class="investment-contribution-projection__target">
+          <span class="investment-badge investment-badge--warning">Mínimo saudável 20% · {{ formatCurrency(projectedTwentyPercent) }}</span>
+          <span class="investment-badge investment-badge--good">Meta ideal 30% · {{ formatCurrency(projectedThirtyPercent) }}</span>
+        </div>
+      </div>
+
+      <form class="investment-contribution-form investment-contribution-form--drawer" (ngSubmit)="submitContribution()">
+        <label class="investment-withdrawal-field">
+          Valor do aporte
+          <input
+            type="text"
+            name="contributionAmount"
+            [ngModel]="contributionAmountInput"
+            (ngModelChange)="onContributionAmountInputChange($event)"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="0,00"
+          />
+        </label>
+
+        <label class="investment-withdrawal-field">
+          Descrição
+          <input type="text" name="contributionDescription" [(ngModel)]="contributionDescription" maxlength="60" placeholder="Aporte mensal" />
+        </label>
+
+        <label class="investment-withdrawal-field">
+          Data do primeiro aporte
+          <input type="date" name="contributionStartDate" [(ngModel)]="contributionStartDate" />
+        </label>
+
+        <div class="investment-withdrawal-field">
+          <span class="investment-contribution-label">Recorrência</span>
+          <div class="investment-contribution-segments">
+            <button type="button" [class.active]="contributionRecurrenceKind === 'single'" (click)="setContributionRecurrence('single')">Único</button>
+            <button type="button" [class.active]="contributionRecurrenceKind === 'installment'" (click)="setContributionRecurrence('installment')">Parcelado</button>
+            <button type="button" [class.active]="contributionRecurrenceKind === 'fixed'" (click)="setContributionRecurrence('fixed')">Fixo mensal</button>
+          </div>
+        </div>
+
+        <label class="investment-withdrawal-field" *ngIf="contributionRecurrenceKind === 'installment'">
+          Nº de parcelas (meses)
+          <input type="number" name="contributionInstallments" [(ngModel)]="contributionInstallments" min="1" step="1" />
+        </label>
+
+        <div class="investment-withdrawal-field">
+          <span class="investment-contribution-label">Categoria (opcional)</span>
+          <ng-container *ngIf="!isCreatingContributionTag; else contributionNewTagInline">
+            <div class="investment-contribution-tag-row">
+              <select name="contributionTag" [ngModel]="contributionTag" (ngModelChange)="contributionTag = $event">
+                <option [ngValue]="''">Sem categoria…</option>
+                <option *ngFor="let tag of availableTags" [ngValue]="tag.name">{{ tag.name }}</option>
+              </select>
+              <button type="button" class="investment-contribution-tag-add" (click)="startCreatingContributionTag()">+ Nova</button>
+            </div>
+          </ng-container>
+          <ng-template #contributionNewTagInline>
+            <div class="investment-contribution-tag-row">
+              <input type="text" name="newContributionTagInput" [(ngModel)]="newContributionTagInput" maxlength="30" placeholder="Nome da categoria" />
+              <button type="button" class="investment-contribution-tag-add" (click)="confirmCreatingContributionTag()" [disabled]="!newContributionTagInput.trim()">Criar</button>
+              <button type="button" class="investment-contribution-tag-add" (click)="cancelCreatingContributionTag()">Cancelar</button>
+            </div>
+          </ng-template>
+        </div>
+
+        <p class="investment-withdrawal-error" *ngIf="contributionError">{{ contributionError }}</p>
+
+        <div class="investment-withdrawal-actions">
+          <button type="submit" class="investment-withdrawal-btn investment-withdrawal-btn--primary" [disabled]="isSavingContribution">
+            {{ isSavingContribution ? 'Salvando...' : 'Registrar aporte' }}
+          </button>
+          <button type="button" class="investment-withdrawal-btn investment-withdrawal-btn--ghost" (click)="closeContributionDrawer()" [disabled]="isSavingContribution">Cancelar</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
 </section>

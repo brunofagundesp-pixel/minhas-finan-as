@@ -882,7 +882,7 @@
                   <button
                     type="button"
                     class="day-launch-invoice-btn"
-                    (click)="goToCardInvoice(forecast.cardId, activeDayDetails.month.year, activeDayDetails.month.monthNumber)"
+                    (click)="goToCardInvoice(forecast.cardId, forecast.invoiceYear, forecast.invoiceMonth)"
                     title="Ver fatura deste cartão"
                   >
                     Ver fatura
@@ -951,33 +951,125 @@
 
       <ng-container *ngIf="dashboardSelectedMonth as month">
       <section class="dashboard-kpis-grid">
-        <article class="dashboard-kpi-card dashboard-kpi-card--accent">
-          <span class="dashboard-kpi-label">Saldo projetado</span>
-          <strong class="dashboard-kpi-value" [ngClass]="getBalanceClass(month.closingBalance)">{{ formatCurrency(month.closingBalance) }}</strong>
-          <p class="dashboard-kpi-hint">Fechamento de {{ month.title }} {{ month.year }}</p>
-        </article>
-
-        <article class="dashboard-kpi-card">
-          <span class="dashboard-kpi-label">Resultado do mês</span>
-          <strong class="dashboard-kpi-value" [ngClass]="getBalanceClass(getMonthPerformance(month))">
+        <article class="dashboard-kpi-card dashboard-kpi-card--performance">
+          <div class="dashboard-kpi-head">
+            <span class="dashboard-kpi-label">Performance do mês</span>
+            <span class="dashboard-badge" [ngClass]="getMonthResultBadgeClass(month)">{{ getMonthResultBadgeLabel(month) }}</span>
+          </div>
+          <strong class="dashboard-kpi-value" [ngClass]="getMonthPerformanceToneClass(month)">
             {{ formatSignedCurrency(getMonthPerformance(month)) }}
           </strong>
-          <p class="dashboard-kpi-hint">{{ month.title }} {{ month.year }}</p>
+          <ul class="dashboard-kpi-breakdown">
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--income" aria-hidden="true"></span>
+              Entradas
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--income">{{ formatCurrency(month.totalIncome) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--expense" aria-hidden="true"></span>
+              Saídas
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--expense">{{ formatCurrency(month.totalOtherExpenses) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--card" aria-hidden="true"></span>
+              Cartão
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--card">{{ formatCurrency(month.totalCardExpenses) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--investment" aria-hidden="true"></span>
+              Investimento
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--investment">{{ formatCurrency(month.totalInvestments) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--daily" aria-hidden="true"></span>
+              Diário previsto
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--daily">{{ formatCurrency(month.totalFixedCosts) }}</strong>
+            </li>
+          </ul>
+          <p class="dashboard-kpi-hint">{{ month.title }} {{ month.year }} · entradas menos todas as saídas do mês.</p>
         </article>
 
-        <article class="dashboard-kpi-card">
-          <span class="dashboard-kpi-label">Investido no mês</span>
-          <strong class="dashboard-kpi-value">{{ formatCurrency(month.totalInvestments) }}</strong>
-          <p class="dashboard-kpi-hint">Total de investimentos em {{ month.title }}</p>
-        </article>
-
-        <article class="dashboard-kpi-card">
-          <span class="dashboard-kpi-label">Taxa de poupança</span>
-          <strong class="dashboard-kpi-value" *ngIf="month.totalIncome > 0; else noIncome">
-            {{ (month.totalInvestments / month.totalIncome) | percent:'1.0-1' }}
+        <article class="dashboard-kpi-card dashboard-kpi-card--savings">
+          <div class="dashboard-kpi-head">
+            <span class="dashboard-kpi-label">Economizado</span>
+            <span class="dashboard-badge" [ngClass]="getMonthSavedGoalBadgeClass(month)">{{ getMonthSavedGoalBadgeLabel(month) }}</span>
+          </div>
+          <strong class="dashboard-kpi-value" [class.dashboard-kpi-value--neutral]="month.totalIncome <= 0">
+            {{ getMonthSavedPercent(month) | number:'1.1-1' }}<span class="dashboard-kpi-value-unit">%</span>
           </strong>
-          <ng-template #noIncome><strong class="dashboard-kpi-value">—</strong></ng-template>
-          <p class="dashboard-kpi-hint">Investido / Receitas do mês</p>
+          <div
+            class="dashboard-progress"
+            role="progressbar"
+            [attr.aria-valuenow]="getMonthSavedGoalProgress(month)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="Progresso da economia em relação à meta de 30%"
+          >
+            <div
+              class="dashboard-progress-fill"
+              [class.dashboard-progress-fill--full]="getMonthSavedGoalProgress(month) >= 100"
+              [style.width.%]="getMonthSavedGoalProgress(month)"
+            ></div>
+          </div>
+          <div class="dashboard-progress-legend">
+            <span>Meta de 30%</span>
+            <strong>{{ getMonthSavedGoalProgress(month) }}% da meta</strong>
+          </div>
+          <p class="dashboard-kpi-hint">Investido {{ formatCurrency(month.totalInvestments) }} de {{ formatCurrency(month.totalIncome) }} em receitas.</p>
+        </article>
+
+        <article class="dashboard-kpi-card dashboard-kpi-card--cost">
+          <div class="dashboard-kpi-head">
+            <span class="dashboard-kpi-label">Custo de vida</span>
+            <span
+              class="dashboard-badge"
+              [ngClass]="month.totalIncome > 0 ? 'dashboard-badge--warning' : 'dashboard-badge--neutral'"
+            >
+              {{ month.totalIncome > 0 ? (getMonthCostOfIncomePercent(month) | number:'1.0-0') + '% da receita' : 'Sem receita' }}
+            </span>
+          </div>
+          <strong class="dashboard-kpi-value" [class.dashboard-kpi-value--negative]="getMonthCostOfLiving(month) > 0">
+            {{ formatCurrency(getMonthCostOfLiving(month)) }}
+          </strong>
+          <ul class="dashboard-kpi-breakdown">
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--expense" aria-hidden="true"></span>
+              Lançamentos
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--expense">{{ formatCurrency(month.totalOtherExpenses) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--card" aria-hidden="true"></span>
+              Cartões
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--card">{{ formatCurrency(month.totalCardExpenses) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--daily" aria-hidden="true"></span>
+              Diário previsto
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--daily">{{ formatCurrency(month.totalFixedCosts) }}</strong>
+            </li>
+          </ul>
+          <p class="dashboard-kpi-hint">Todos os gastos do mês, sem contar investimentos.</p>
+        </article>
+
+        <article class="dashboard-kpi-card dashboard-kpi-card--daily">
+          <div class="dashboard-kpi-head">
+            <span class="dashboard-kpi-label">Diário médio</span>
+            <span class="dashboard-badge dashboard-badge--neutral">{{ getMonthAverageDailySpendDays(month) }} dias</span>
+          </div>
+          <strong class="dashboard-kpi-value">{{ formatCurrency(getMonthAverageDailySpend(month)) }}</strong>
+          <ul class="dashboard-kpi-breakdown">
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--expense" aria-hidden="true"></span>
+              Diárias previstas
+              <strong class="dashboard-kpi-breakdown-value dashboard-kpi-breakdown-value--daily">{{ formatCurrency(month.totalFixedCosts) }}</strong>
+            </li>
+            <li>
+              <span class="dashboard-kpi-breakdown-dot dashboard-kpi-breakdown-dot--days" aria-hidden="true"></span>
+              Dias considerados
+              <strong class="dashboard-kpi-breakdown-value">{{ getMonthAverageDailySpendDays(month) }}</strong>
+            </li>
+          </ul>
+          <p class="dashboard-kpi-hint">Estimativa: diárias previstas no mês divididas pelos dias de {{ month.title }} {{ month.year }}.</p>
         </article>
       </section>
       </ng-container>
@@ -993,30 +1085,42 @@
           <div class="dashboard-alert-list">
             <div class="dashboard-alert dashboard-alert--risk" *ngIf="dashboardBiggestExpenseDay as maxExpense">
               <span class="dashboard-alert-icon">!</span>
-              <div>
-                <strong>Dia de maior gasto</strong>
+              <div class="dashboard-alert-body">
+                <div class="dashboard-alert-head">
+                  <strong>Dia de maior gasto</strong>
+                  <span class="dashboard-badge dashboard-badge--negative">Pico</span>
+                </div>
                 <p>Dia {{ maxExpense.day }} — {{ formatCurrency(maxExpense.amount) }} em saídas</p>
               </div>
             </div>
             <div class="dashboard-alert dashboard-alert--ok" *ngIf="!dashboardBiggestExpenseDay">
               <span class="dashboard-alert-icon">✓</span>
-              <div>
-                <strong>Mês sem gastos</strong>
+              <div class="dashboard-alert-body">
+                <div class="dashboard-alert-head">
+                  <strong>Mês sem gastos</strong>
+                  <span class="dashboard-badge dashboard-badge--positive">Tudo certo</span>
+                </div>
                 <p>Nenhum gasto registrado em {{ month.title }}.</p>
               </div>
             </div>
 
             <div class="dashboard-alert dashboard-alert--risk" *ngIf="month.negativeDays > 0">
               <span class="dashboard-alert-icon">!</span>
-              <div>
-                <strong>{{ month.negativeDays }} {{ month.negativeDays === 1 ? 'dia' : 'dias' }} negativo{{ month.negativeDays === 1 ? '' : 's' }}</strong>
+              <div class="dashboard-alert-body">
+                <div class="dashboard-alert-head">
+                  <strong>{{ month.negativeDays }} {{ month.negativeDays === 1 ? 'dia' : 'dias' }} negativo{{ month.negativeDays === 1 ? '' : 's' }}</strong>
+                  <span class="dashboard-badge dashboard-badge--negative">Atenção</span>
+                </div>
                 <p>No mês de {{ month.title }} {{ month.year }}</p>
               </div>
             </div>
             <div class="dashboard-alert dashboard-alert--ok" *ngIf="month.negativeDays === 0">
               <span class="dashboard-alert-icon">✓</span>
-              <div>
-                <strong>Mês sem sustos</strong>
+              <div class="dashboard-alert-body">
+                <div class="dashboard-alert-head">
+                  <strong>Mês sem sustos</strong>
+                  <span class="dashboard-badge dashboard-badge--positive">Tudo certo</span>
+                </div>
                 <p>Nenhum dia negativo em {{ month.title }} {{ month.year }}</p>
               </div>
             </div>
@@ -1078,9 +1182,11 @@
               </div>
               <small>Fatura {{ summary.dueDateLabel }} (Fechamento {{ summary.closingDateLabel }})</small>
               <div class="dashboard-card-row-metrics">
-                <span>Pago {{ formatCurrency(summary.paidTotal) }}</span>
-                <span>A pagar {{ formatCurrency(summary.pendingTotal) }}</span>
-                <span>Disponivel {{ formatCurrency(summary.availableLimit) }}</span>
+                <span class="dashboard-chip dashboard-chip--positive">Pago {{ formatCurrency(summary.paidTotal) }}</span>
+                <span class="dashboard-chip" [ngClass]="summary.pendingTotal > 0 ? 'dashboard-chip--negative' : 'dashboard-chip--positive'">
+                  A pagar {{ formatCurrency(summary.pendingTotal) }}
+                </span>
+                <span class="dashboard-chip">Disponível {{ formatCurrency(summary.availableLimit) }}</span>
               </div>
             </article>
           </div>

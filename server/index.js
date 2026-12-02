@@ -4,6 +4,16 @@ const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
 const path = require('path');
 const fs = require('fs');
+// firebase-functions only exists where the Cloud Function runs. This same file
+// also serves as a plain Node app (Hostinger), so the dependency is optional.
+let onRequest = null;
+let defineSecret = null;
+try {
+  ({ onRequest } = require('firebase-functions/v2/https'));
+  ({ defineSecret } = require('firebase-functions/params'));
+} catch (error) {
+  // Plain Node runtime: app.listen() at the bottom keeps serving requests.
+}
 
 const app = express();
 app.use(cors());
@@ -12,12 +22,48 @@ app.use(express.json());
 // ── Firebase Admin SDK ──────────────────────────────────────────────────────
 const SERVICE_ACCOUNT_PATH = path.join(__dirname, 'service-account.json');
 
-if (fs.existsSync(SERVICE_ACCOUNT_PATH)) {
-  admin.initializeApp({
-    credential: admin.credential.cert(require(SERVICE_ACCOUNT_PATH)),
-  });
-} else {
-  admin.initializeApp();
+// Credentials come, in order, from service-account.json next to this file, from
+// FIREBASE_SERVICE_ACCOUNT (JSON) in the environment, or from the runtime's
+// default credentials (Cloud Functions). Never silently run without them:
+// verifyIdToken() and Firestore both fail and every token would look invalid.
+function loadServiceAccount() {
+  if (fs.existsSync(SERVICE_ACCOUNT_PATH)) {
+    try {
+      return { source: 'service-account.json', account: JSON.parse(fs.readFileSync(SERVICE_ACCOUNT_PATH, 'utf8')) };
+    } catch (error) {
+      console.error('[admin] service-account.json invalido:', error.message);
+    }
+  }
+  const fromEnv = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
+  if (fromEnv.trim()) {
+    try {
+      return { source: 'env', account: JSON.parse(fromEnv) };
+    } catch (error) {
+      console.error('[admin] FIREBASE_SERVICE_ACCOUNT invalido:', error.message);
+    }
+  }
+  return { source: '', account: null };
+}
+
+const loadedCredentials = loadServiceAccount();
+const ADMIN_CREDENTIALS = loadedCredentials.account
+  ? loadedCredentials.source
+  : process.env.GOOGLE_APPLICATION_CREDENTIALS
+    ? 'GOOGLE_APPLICATION_CREDENTIALS'
+    : 'application-default';
+
+try {
+  if (loadedCredentials.account) {
+    admin.initializeApp({ credential: admin.credential.cert(loadedCredentials.account) });
+  } else {
+    admin.initializeApp();
+  }
+} catch (error) {
+  console.error('[admin] falha ao inicializar o Firebase Admin:', error.message);
+}
+
+if (!loadedCredentials.account && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  console.warn('[admin] sem service-account.json; usando credenciais padrao do ambiente.');
 }
 
 // ── SMTP config (Hostinger) ─────────────────────────────────────────────────
@@ -33,6 +79,10 @@ const APP_URL = process.env.APP_URL || 'https://previsa.web.app';
 // scope this endpoint to the single Firebase account configured by the owner.
 const PLUGGY_CLIENT_ID = process.env.PLUGGY_CLIENT_ID || '';
 const PLUGGY_CLIENT_SECRET = process.env.PLUGGY_CLIENT_SECRET || '';
+// Sensitive values live in Secret Manager in production. The Functions runtime
+// injects them as environment variables before this module is evaluated.
+const PLUGGY_CLIENT_SECRET_PARAM = defineSecret ? defineSecret('PLUGGY_CLIENT_SECRET') : null;
+const SMTP_PASS_PARAM = defineSecret ? defineSecret('SMTP_PASS') : null;
 const PLUGGY_OWNER_EMAIL = 'bruno.fagundes.paixao@gmail.com';
 let pluggyApiKeyCache = { value: '', expiresAt: 0 };
 
@@ -105,7 +155,12 @@ async function requirePluggyOwner(req, res, next) {
     req.pluggyUser = decoded;
     next();
   } catch (error) {
-    res.status(401).json({ error: 'Sessao invalida ou expirada. Entre novamente.' });
+    console.error('[pluggy] falha ao validar o token:', error.code || '', error.message);
+    res.status(401).json({
+      error: 'Sessao invalida ou expirada. Entre novamente.',
+      details: error.code || error.message,
+      credentials: ADMIN_CREDENTIALS,
+    });
   }
 }
 
@@ -506,12 +561,38 @@ app.post('/api/send-welcome', async (req, res) => {
 // ── Health check ────────────────────────────────────────────────────────────
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  res.json({ status: 'ok', adminCredentials: ADMIN_CREDENTIALS });
 });
 
-// ── Start ───────────────────────────────────────────────────────────────────
+// ── Cloud Functions ─────────────────────────────────────────────────────────
+// Firebase Hosting rewrites /api/** to this function, so the app can call
+// https://previsa.site/api/... on its own origin.
 
-const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-  console.log(`Previsa email server running on port ${PORT}`);
-});
+if (onRequest) {
+  exports.api = onRequest(
+    {
+      region: 'southamerica-east1',
+      secrets: [PLUGGY_CLIENT_SECRET_PARAM, SMTP_PASS_PARAM],
+      timeoutSeconds: 60,
+      memory: '512MiB',
+    },
+    app
+  );
+}
+
+// ── Start (plain Node hosting and local) ────────────────────────────────────
+// Hostinger loads this file with require() and expects listen() during load, so
+// the condition cannot depend on require.main. Only skip listen() inside the
+// Cloud Functions runtime, which sets FUNCTION_TARGET / K_SERVICE and serves
+// `app` through the exported `api` handler instead.
+
+const inFunctionsRuntime = Boolean(
+  process.env.FUNCTION_TARGET || process.env.K_SERVICE || process.env.FUNCTION_SIGNATURE_TYPE
+);
+
+if (!inFunctionsRuntime) {
+  const PORT = process.env.PORT || 3001;
+  app.listen(PORT, () => {
+    console.log(`Previsa server running on port ${PORT}`);
+  });
+}

@@ -41,12 +41,44 @@ node migrate-firestore.mjs <SEU_UID>
 
 If a service account key was exposed previously, rotate/revoke it immediately in Google Cloud Console and audit project access logs.
 
+## Back-end (Firebase Functions)
+
+O back-end do Previsa (e-mails de verificação/boas-vindas e a integração Meu Pluggy) roda em uma única Cloud Function `api`, publicada a partir da pasta `server/`. O Firebase Hosting encaminha `https://previsa.site/api/**` para ela, então o app chama a própria origem e não depende mais do app Node em `email.previsa.site`. Localmente a mesma pasta continua rodando com `npm run start:server` (porta 3001).
+
+Configuração única dos segredos (Secret Manager):
+
+```bash
+firebase functions:secrets:set PLUGGY_CLIENT_SECRET
+firebase functions:secrets:set SMTP_PASS
+```
+
+Crie `server/.env` (ignorado pelo git) com as variáveis não sensíveis:
+
+```
+PLUGGY_CLIENT_ID=...
+SMTP_HOST=smtp.hostinger.com
+SMTP_PORT=465
+SMTP_USER=no-reply@previsa.site
+FROM_EMAIL=no-reply@previsa.site
+FROM_NAME=Previsa
+APP_URL=https://previsa.site
+```
+
+Deploy (Cloud Functions exige o plano Blaze; publique a function antes do front, porque o front novo chama `/api`):
+
+```bash
+npm run deploy:api      # function api
+npm run deploy          # build Angular + Firebase Hosting
+```
+
+Verificação: `curl -i https://previsa.site/api/health` deve devolver `{"status":"ok"}` e `curl -i -X POST https://previsa.site/api/pluggy/connect-token` deve devolver 401 (rota existe, falta login).
+
 ## Meu Pluggy pessoal (gratuito)
 
 Esta integração é para uso pessoal, com as conexões do próprio titular no Meu Pluggy. Débitos e créditos de contas bancárias entram como despesas e entradas. Compras de cartão podem ser associadas a um cartão do Previsa; quando o banco informa parcela atual e total de parcelas, as parcelas restantes são projetadas. Confira a lista antes de importar. As conexões Open Finance variam: o número das parcelas e o total da compra podem não ser fornecidos, e nesses casos a compra é importada como avulsa.
 
 1. Conecte suas contas bancárias em [Meu Pluggy](https://meu.pluggy.ai/).
-2. Configure uma vez as credenciais da aplicação Pluggy no ambiente seguro do servidor: `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET`. Não configure item IDs nem UID de usuário.
+2. Configure uma vez as credenciais da aplicação Pluggy no ambiente seguro do back-end: `PLUGGY_CLIENT_ID` em `server/.env` e `PLUGGY_CLIENT_SECRET` como secret (`firebase functions:secrets:set PLUGGY_CLIENT_SECRET`). Não configure item IDs nem UID de usuário.
 3. Em desenvolvimento local, defina as duas credenciais no PowerShell antes de iniciar o servidor:
 
 ```powershell

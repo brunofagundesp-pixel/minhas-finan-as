@@ -49,3 +49,10 @@ service-account.*.json
 *.p12
 *.secret
 secrets/
+
+# Pacote de deploy do back-end (contem credenciais)
+previsa-api-deploy.zip
+
+# Pacotes de deploy do front-end e do back-end (contem build/credenciais)
+previsa-site-deploy.zip
+server.zip

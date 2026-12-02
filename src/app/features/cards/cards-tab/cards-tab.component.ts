@@ -62,6 +62,7 @@ export class CardsTabComponent implements OnInit, OnDestroy {
   cards: CreditCard[] = [];
   launches: CardLaunch[] = [];
   selectedCardId: string | number | null = null;
+  pendingExternalInvoiceMonth: { cardId: string | number; month: { year: number; month: number } } | null = null;
   isCardModalOpen = false;
   isLaunchModalOpen = false;
   editingLaunchId: string | number | null = null;
@@ -825,7 +826,9 @@ export class CardsTabComponent implements OnInit, OnDestroy {
         if (this.selectedCardId === null && cards.length > 0) {
           this.selectedCardId = cards[0].id!;
         }
-        if (this.selectedCard) {
+        if (this.pendingExternalInvoiceMonth && String(this.pendingExternalInvoiceMonth.cardId) === String(this.selectedCardId)) {
+          this.applyPendingExternalInvoiceMonth();
+        } else if (this.selectedCard) {
           this.invoiceMonth = this.getPreferredInvoiceMonth(this.selectedCard);
         }
         this.isLoading = false;
@@ -842,7 +845,9 @@ export class CardsTabComponent implements OnInit, OnDestroy {
       next: (launches) => {
         this.launches = launches;
         this.syncTagCatalogWithLaunches();
-        if (this.selectedCard) {
+        if (this.pendingExternalInvoiceMonth && String(this.pendingExternalInvoiceMonth.cardId) === String(this.selectedCardId)) {
+          this.applyPendingExternalInvoiceMonth();
+        } else if (this.selectedCard) {
           this.invoiceMonth = this.getPreferredInvoiceMonth(this.selectedCard);
         }
         this.scrollToFirstLaunchDay();
@@ -1378,8 +1383,18 @@ export class CardsTabComponent implements OnInit, OnDestroy {
 
   focusInvoiceMonth(cardId: string | number, year: number, month: number): void {
     this.selectedCardId = cardId;
-    this.invoiceMonth = { year, month };
+    this.pendingExternalInvoiceMonth = { cardId, month: { year, month } };
+    this.applyPendingExternalInvoiceMonth();
     this.scrollToFirstLaunchDay();
+  }
+
+  private applyPendingExternalInvoiceMonth(): void {
+    if (!this.pendingExternalInvoiceMonth) return;
+    if (String(this.pendingExternalInvoiceMonth.cardId) !== String(this.selectedCardId)) return;
+    const card = this.selectedCard;
+    const candidate = this.pendingExternalInvoiceMonth.month;
+    this.invoiceMonth = card ? this.clampInvoiceMonthToCard(candidate, card) : candidate;
+    this.pendingExternalInvoiceMonth = null;
   }
 
   prevMonth(): void {

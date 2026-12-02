@@ -1,6 +1,8 @@
 export const environment = {
   production: true,
   appUrl: 'https://previsa.site',
+  // O back-end Node roda em email.previsa.site; previsa.site/api não existe no
+  // Hostinger (404), então o front publicado precisa chamar o subdomínio.
   emailApiUrl: 'https://email.previsa.site',
   pluggyApiUrl: 'https://email.previsa.site',
   appCheckSiteKey: '6LfYvT4tAAAAAP1oFV8lAZHtEDrq2XTPVDXeIizD',
