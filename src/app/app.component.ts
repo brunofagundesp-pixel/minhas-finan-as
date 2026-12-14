@@ -926,6 +926,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         dayHash = (dayHash + event.day) | 0;
         if (event.paid) flagsHash++;
         if (event.suppressed) flagsHash += 7;
+        if (event.benefit) flagsHash += 31;
         if (event.tags && event.tags.length) {
           for (const tag of event.tags) {
             for (let i = 0; i < tag.length; i++) {
@@ -950,6 +951,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       dayHash = (dayHash + series.day) | 0;
       if (!series.isActive) flagsHash += 17;
       if (series.endedInMonthKey) flagsHash += 23;
+      if (series.benefit) flagsHash += 37;
       if (series.tags?.length) {
         for (const tag of series.tags) {
           for (let i = 0; i < tag.length; i++) {
@@ -6947,7 +6949,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
           }
         }
 
-        if (event.type === 'investment') {
+        if (event.type === 'investment' && event.benefit !== true) {
           investment += event.amount;
         }
 
