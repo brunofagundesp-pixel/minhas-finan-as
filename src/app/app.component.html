@@ -704,10 +704,6 @@
             <span class="ledger-footer-label" data-tooltip="Média de ganho ou perda por dia no mês">Média/dia</span>
             <strong [ngClass]="getBalanceClass(getMonthDailyAverage(month))">{{ formatCurrency(getMonthDailyAverage(month)) }}</strong>
           </div>
-          <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.minBalance === 0">
-            <span class="ledger-footer-label" data-tooltip="Menor saldo atingido durante o mês">Mínimo</span>
-            <strong [ngClass]="getBalanceClass(month.minBalance)">{{ formatCurrency(month.minBalance) }}</strong>
-          </div>
           <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.totalCardExpenses === 0">
             <span class="ledger-footer-label" data-tooltip="Soma de todas as faturas de cartão do mês">Cartão</span>
             <strong [ngClass]="getBalanceClass(month.totalCardExpenses)">{{ formatCurrency(month.totalCardExpenses) }}</strong>
