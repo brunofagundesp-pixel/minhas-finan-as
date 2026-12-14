@@ -715,7 +715,6 @@
           <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.totalBenefitIncome === 0 && month.totalBenefitExpense === 0">
             <span class="ledger-footer-label" data-tooltip="Benefício recebido e gasto (não afeta o caixa)">Benefício</span>
             <strong>{{ formatCurrency(month.totalBenefitIncome - month.totalBenefitExpense) }}</strong>
-            <small class="ledger-footer-sub" *ngIf="month.totalBenefitIncome > 0 || month.totalBenefitExpense > 0">{{ formatCurrency(month.totalBenefitIncome) }} recebido · {{ formatCurrency(month.totalBenefitExpense) }} gasto</small>
           </div>
         </div>
       </article>

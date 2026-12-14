@@ -6990,7 +6990,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       currentBenefitDailyFixedCost = this.computeDailySeriesFixedCost(activeSeriesAmounts, seriesSkips, seriesOverrides, activeBenefitSeriesIds, true) + benefitSingleDayDailyAmount;
 
       benefitExpense += currentBenefitDailyFixedCost;
-      totalIncome += income;
+      totalIncome += income + benefitIncome;
       totalExpenses += expense;
       totalOtherExpenses += otherExpense;
       totalCardExpenses += cardExpense;
@@ -7007,7 +7007,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
       projection.push({
         day,
-        income,
+        income: income + benefitIncome,
         expense,
         otherExpense,
         cardExpense,
