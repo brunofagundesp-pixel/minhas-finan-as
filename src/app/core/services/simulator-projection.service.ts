@@ -236,6 +236,7 @@ function sumEventsByType(events: FinancialEvent[] | undefined, type: 'income' | 
   let total = 0;
   for (const e of events) {
     if (e.suppressed) continue;
+    if (e.benefit) continue;
     if (e.type !== type) continue;
     total += Number(e.amount) || 0;
   }

@@ -19,6 +19,7 @@ export interface ExportRow {
   signedAmount: number;  // negativo p/ saídas, positivo p/ receitas
   tags: string;
   notes: string;
+  benefit?: boolean;
 }
 
 export interface ExportContext {
@@ -248,6 +249,7 @@ export class ExportService {
 
     const seriesAmounts = new Map<string, number>();
     const seriesLabels = new Map<string, string>();
+    const seriesBenefitIds = new Set<string>();
     let target: MonthDefinition | undefined;
 
     for (const m of sorted) {
@@ -269,6 +271,7 @@ export class ExportService {
         const events = byDay.get(d) ?? [];
         for (const ev of events) {
           if (ev.type !== 'daily' || !ev.seriesId) continue;
+          if (ev.benefit) continue;
           if ((ev.recurrenceKind ?? 'single') === 'single') continue;
           if (ev.dailyOccurrenceAction === 'skip' || ev.dailyOccurrenceAction === 'override') continue;
           seriesAmounts.set(ev.seriesId, ev.amount);
@@ -293,6 +296,7 @@ export class ExportService {
 
       for (const ev of events) {
         if (ev.type !== 'daily' || ev.suppressed) continue;
+        if (ev.benefit) continue;
         const kind = ev.recurrenceKind ?? 'single';
         if (kind === 'single' || !ev.seriesId) {
           singleSum += ev.amount;
@@ -373,6 +377,8 @@ export class ExportService {
       const day = Number(m[3]);
       const slot = byDay.get(day);
       if (!slot) continue;
+
+      if (r.benefit) continue;
 
       if (r.type === 'Receita') slot.income += r.amount;
       else if (r.type === 'Despesa') slot.expense += r.amount;
@@ -542,6 +548,7 @@ export class ExportService {
       signedAmount: signed,
       tags,
       notes: '',
+      benefit: ev.benefit === true,
     };
   }
 
@@ -575,6 +582,7 @@ export class ExportService {
   private computeTotals(rows: ExportRow[]) {
     let income = 0, expense = 0, investment = 0, daily = 0, card = 0;
     for (const r of rows) {
+      if (r.benefit) continue;
       if (r.category === 'Cartão') {
         card += r.amount;
       } else if (r.type === 'Receita') {

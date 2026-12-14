@@ -68,6 +68,11 @@ export interface FinancialEvent {
   investmentSourceEventId?: string;
   investmentMovement?: 'withdrawal';
   externalSourceId?: string;
+  /**
+   * Quando true, o lançamento é de benefício (ex.: vale-alimentação): é
+   * rastreado separadamente e NÃO afeta o saldo do caixa.
+   */
+  benefit?: boolean;
 }
 
 export interface SeriesDefinition {
@@ -80,6 +85,7 @@ export interface SeriesDefinition {
   recurrenceKind: RecurrenceKind;
   seriesOccurrences?: number | null;
   tags?: string[];
+  benefit?: boolean;
   isActive: boolean;
   createdInMonthKey: string;
   endedInMonthKey?: string;

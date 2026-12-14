@@ -79,6 +79,8 @@ interface DayProjection {
   otherExpense: number;
   cardExpense: number;
   investment: number;
+  benefitIncome: number;
+  benefitExpense: number;
   fixedCost: number;
   closingBalance: number;
   events: FinancialEvent[];
@@ -106,6 +108,8 @@ interface MonthSummary {
   totalCardExpenses: number;
   totalInvestments: number;
   totalFixedCosts: number;
+  totalBenefitIncome: number;
+  totalBenefitExpense: number;
   negativeDays: number;
   chartHeights: number[];
   chartPoints: Array<{ day: number; balance: number; height: number; tone: 'healthy' | 'warning' | 'negative' }>;
@@ -142,6 +146,8 @@ interface WindowSummary {
   totalCardExpenses: number;
   totalInvestments: number;
   totalFixedCosts: number;
+  totalBenefitIncome: number;
+  totalBenefitExpense: number;
   openingBalance: number;
   closingBalance: number;
 }
@@ -149,6 +155,7 @@ interface WindowSummary {
 interface DailyCarryState {
   singleTotal: number;
   seriesAmounts: Map<string, number>;
+  seriesBenefitIds: Set<string>;
 }
 
 interface VisionCard {
@@ -190,6 +197,8 @@ interface LaunchFormState {
   tags: string[];
   /** Apenas para investimentos: true = já depositado (contabiliza). */
   paid: boolean;
+  /** Benefício (ex.: vale-alimentação): não afeta o caixa. */
+  benefit: boolean;
 }
 
 interface LaunchFiltersState {
@@ -215,6 +224,7 @@ interface DailyFormState {
   repeatMode: DailyRepeatSelection;
   recurrenceKind: RecurrenceKind;
   installments: number;
+  benefit: boolean;
 }
 
 interface OnboardingStep {
@@ -479,7 +489,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     repeatMode: 'monthly',
     installments: 1,
     tags: [],
-    paid: true
+    paid: true,
+    benefit: false
   };
   launchAmountInput = '';
 
@@ -489,7 +500,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     description: '',
     repeatMode: 'none',
     recurrenceKind: 'fixed',
-    installments: 1
+    installments: 1,
+    benefit: false
   };
   dailyAmountInput = '';
   investmentWithdrawalAmountInput = '';
@@ -632,6 +644,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     totalCardExpenses: 0,
     totalInvestments: 0,
     totalFixedCosts: 0,
+    totalBenefitIncome: 0,
+    totalBenefitExpense: 0,
     negativeDays: 0,
     chartHeights: [],
     chartPoints: [],
@@ -1147,6 +1161,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         totalCardExpenses: 0,
         totalInvestments: 0,
         totalFixedCosts: 0,
+        totalBenefitIncome: 0,
+        totalBenefitExpense: 0,
         openingBalance: 0,
         closingBalance: 0
       };
@@ -1176,6 +1192,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       totalCardExpenses: months.reduce((total, month) => total + month.totalCardExpenses, 0),
       totalInvestments: months.reduce((total, month) => total + month.totalInvestments, 0),
       totalFixedCosts: months.reduce((total, month) => total + month.totalFixedCosts, 0),
+      totalBenefitIncome: months.reduce((total, month) => total + month.totalBenefitIncome, 0),
+      totalBenefitExpense: months.reduce((total, month) => total + month.totalBenefitExpense, 0),
       openingBalance: firstMonth.openingBalance,
       closingBalance: lastMonth.closingBalance
     };
@@ -1765,7 +1783,9 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.normalizeText(this.launchForm.label.trim()) || this.defaultLabelForType(this.launchForm.type),
       this.launchForm.recurrenceKind,
       this.launchForm.repeatMode,
-      installments
+      installments,
+      undefined,
+      this.launchForm.benefit
     );
 
     if (!touchedMonths.length) {
@@ -4074,6 +4094,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       installments: event.seriesOccurrences ?? 1,
       tags: [...(event.tags ?? [])],
       paid: false,
+      benefit: event.benefit === true,
     };
     this.selectedExistingTag = '';
     this.syncLaunchAmountInput();
@@ -4127,7 +4148,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       repeatMode: scope !== 'single' ? event.repeatMode ?? 'monthly' : 'monthly',
       installments: scope !== 'single' ? event.seriesOccurrences ?? 1 : 1,
       tags: event.tags ?? [],
-      paid: event.type === 'investment' ? this.isInvestmentDeposited(event) : false
+      paid: event.type === 'investment' ? this.isInvestmentDeposited(event) : false,
+      benefit: event.benefit === true
     };
     this.selectedExistingTag = '';
     this.syncLaunchAmountInput();
@@ -4155,7 +4177,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       description: event.label ?? '',
       repeatMode: scope !== 'single' && (event.recurrenceKind ?? 'single') !== 'single' ? (event.repeatMode ?? 'monthly') : 'none',
       recurrenceKind: scope !== 'single' && (event.recurrenceKind ?? 'single') !== 'single' ? (event.recurrenceKind ?? 'fixed') : 'fixed',
-      installments: scope !== 'single' && event.recurrenceKind === 'installment' ? (event.seriesOccurrences ?? 1) : 1
+      installments: scope !== 'single' && event.recurrenceKind === 'installment' ? (event.seriesOccurrences ?? 1) : 1,
+      benefit: event.benefit === true
     };
     this.syncDailyAmountInput();
     this.isDailyFormOpen = true;
@@ -4420,7 +4443,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       installments,
       seriesId,
       this.launchForm.tags,
-      this.launchForm.type === 'investment' ? this.launchForm.paid : undefined
+      this.launchForm.type === 'investment' ? this.launchForm.paid : undefined,
+      this.launchForm.benefit
     );
 
     if (!touchedMonths.length) {
@@ -4444,6 +4468,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         recurrenceKind,
         seriesOccurrences: recurrenceKind === 'installment' ? installments : null,
         tags: this.launchForm.tags?.length ? this.launchForm.tags : undefined,
+        benefit: this.launchForm.benefit ? true : undefined,
         isActive: true,
         createdInMonthKey: monthKey,
         createdAt: now,
@@ -4543,7 +4568,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       description,
       recurrenceKind,
       repeatMode ?? 'monthly',
-      installments
+      installments,
+      undefined,
+      undefined,
+      undefined,
+      this.dailyForm.benefit
     );
 
     if (!touchedMonths.length) {
@@ -4766,7 +4795,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       amount,
       label,
       type: this.launchForm.type,
-      tags: this.launchForm.tags.length > 0 ? this.launchForm.tags : undefined
+      tags: this.launchForm.tags.length > 0 ? this.launchForm.tags : undefined,
+      benefit: this.launchForm.benefit ? true : undefined
     };
 
     targetMonth.events = [...targetMonth.events, updatedEvent];
@@ -4829,7 +4859,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
           day: parsedDate.getDate(),
           label: this.dailyForm.description?.trim() || event.label,
           suppressed: false,
-          dailyOccurrenceAction: 'override'
+          dailyOccurrenceAction: 'override',
+          benefit: this.dailyForm.benefit ? true : undefined
         };
       });
 
@@ -4847,7 +4878,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         ...originalEvent,
         day: parsedDate.getDate(),
         amount,
-        label: this.dailyForm.description?.trim() || originalEvent.label
+        label: this.dailyForm.description?.trim() || originalEvent.label,
+        benefit: this.dailyForm.benefit ? true : undefined
       };
 
       targetMonth.events = [...targetMonth.events, updatedEvent];
@@ -4903,7 +4935,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       recurrenceKind,
       repeatMode ?? 'monthly',
       recurrenceKind === 'installment' ? installments : 1,
-      this.editingSeriesId
+      this.editingSeriesId,
+      undefined,
+      undefined,
+      this.dailyForm.benefit
     );
 
     const monthsToSave = this.monthDefinitions.filter((month) => backups.has(month.key) || touchedMonths.some((item) => item.key === month.key));
@@ -4977,7 +5012,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       recurrenceKind,
       repeatMode ?? 'monthly',
       recurrenceKind === 'installment' ? installments : 1,
-      this.editingSeriesId
+      this.editingSeriesId,
+      undefined,
+      undefined,
+      this.dailyForm.benefit
     );
 
     const monthsToSave = this.monthDefinitions.filter((month) => backups.has(month.key) || touchedMonths.some((item) => item.key === month.key));
@@ -5028,7 +5066,9 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.launchForm.repeatMode,
       installments,
       this.editingSeriesId,
-      this.launchForm.tags
+      this.launchForm.tags,
+      undefined,
+      this.launchForm.benefit
     );
 
     const monthsToSave = this.monthDefinitions.filter((month) => {
@@ -5058,6 +5098,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       existingSeries.amount = amount;
       existingSeries.label = label;
       existingSeries.tags = this.launchForm.tags;
+      existingSeries.benefit = this.launchForm.benefit ? true : undefined;
       existingSeries.updatedAt = new Date().toISOString();
       saveOps.push(this.financeApi.saveSeries(existingSeries));
     }
@@ -5127,7 +5168,9 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.launchForm.repeatMode,
       installments,
       this.editingSeriesId,
-      this.launchForm.tags
+      this.launchForm.tags,
+      undefined,
+      this.launchForm.benefit
     );
 
     const monthsToSave = this.monthDefinitions.filter((month) => backups.has(month.key) || touchedMonths.some((item) => item.key === month.key));
@@ -5150,6 +5193,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         amount,
         label,
         tags: this.launchForm.tags,
+        benefit: this.launchForm.benefit ? true : undefined,
         endedInMonthKey: undefined,
         createdInMonthKey: this.editingSourceMonthKey,
         createdAt: now,
@@ -5264,7 +5308,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       repeatMode: 'monthly',
       installments: 1,
       tags: [],
-      paid: true
+      paid: true,
+      benefit: false
     };
   }
 
@@ -5283,7 +5328,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       description: '',
       repeatMode: 'none',
       recurrenceKind: 'fixed',
-      installments: 1
+      installments: 1,
+      benefit: false
     };
   }
 
@@ -5750,6 +5796,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         amount,
         type: series.type,
         tags: series.tags,
+        benefit: series.benefit,
         paid: override?.paid,
         paidAt: override?.paidAt,
       };
@@ -5792,7 +5839,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     installments: number,
     forcedSeriesId?: string,
     tags?: string[],
-    paid?: boolean
+    paid?: boolean,
+    benefit?: boolean
   ): MonthDefinition[] {
     const touched = new Map<string, MonthDefinition>();
     const startIndex = this.findMonthIndex(startDate.getFullYear(), startDate.getMonth() + 1);
@@ -5806,7 +5854,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const day = startDate.getDate();
 
     if (recurrenceKind === 'single') {
-      this.pushEventToMonth(this.monthDefinitions[startIndex], this.createEvent(day, label, amount, type, undefined, undefined, undefined, undefined, tags, paid), touched);
+      this.pushEventToMonth(this.monthDefinitions[startIndex], this.createEvent(day, label, amount, type, undefined, undefined, undefined, undefined, tags, paid, benefit), touched);
       return Array.from(touched.values());
     }
 
@@ -5815,7 +5863,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     if (repeatMode === 'monthly' && type !== 'daily') {
       this.pushEventToMonth(
         this.monthDefinitions[startIndex],
-        this.createEvent(day, label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags, paid),
+        this.createEvent(day, label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags, paid, benefit),
         touched
       );
       return Array.from(touched.values());
@@ -5832,7 +5880,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       if (monthIndex >= 0) {
         this.pushEventToMonth(
           this.monthDefinitions[monthIndex],
-          this.createEvent(cursor.getDate(), label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags, paid),
+          this.createEvent(cursor.getDate(), label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, tags, paid, benefit),
           touched
         );
 
@@ -6160,7 +6208,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const cardInvoiceForecastByMonth = this.buildCardInvoiceForecastByMonth();
     let carryState: DailyCarryState = {
       singleTotal: 0,
-      seriesAmounts: new Map<string, number>()
+      seriesAmounts: new Map<string, number>(),
+      seriesBenefitIds: new Set<string>()
     };
     let previousClosingBalance: number | undefined;
 
@@ -6243,7 +6292,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     recurrenceKind: RecurrenceKind,
     repeatMode: RepeatMode,
     installments: number,
-    forcedSeriesId?: string
+    forcedSeriesId?: string,
+    benefit?: boolean
   ): MonthDefinition[] {
     const touched = new Map<string, MonthDefinition>();
     const startIndex = definitions.findIndex((month) => month.year === startDate.getFullYear() && month.monthNumber === (startDate.getMonth() + 1));
@@ -6257,7 +6307,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const day = startDate.getDate();
 
     if (recurrenceKind === 'single') {
-      this.pushEventToMonth(definitions[startIndex], this.createEvent(day, label, amount, type), touched);
+      this.pushEventToMonth(definitions[startIndex], this.createEvent(day, label, amount, type, undefined, undefined, undefined, undefined, undefined, undefined, benefit), touched);
       return Array.from(touched.values());
     }
 
@@ -6268,7 +6318,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       for (let offset = 0; offset < totalOccurrences; offset += 1) {
         this.pushEventToMonth(
           definitions[startIndex + offset],
-          this.createEvent(day, label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences),
+          this.createEvent(day, label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, undefined, undefined, benefit),
           touched
         );
       }
@@ -6287,7 +6337,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       if (monthIndex >= 0) {
         this.pushEventToMonth(
           definitions[monthIndex],
-          this.createEvent(cursor.getDate(), label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences),
+          this.createEvent(cursor.getDate(), label, amount, type, seriesId, recurrenceKind, repeatMode, seriesOccurrences, undefined, undefined, benefit),
           touched
         );
 
@@ -6313,7 +6363,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     repeatMode?: RepeatMode,
     seriesOccurrences?: number | null,
     tags?: string[],
-    paid?: boolean
+    paid?: boolean,
+    benefit?: boolean
   ): FinancialEvent {
     return {
       id: this.generateEventId(),
@@ -6326,7 +6377,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       amount,
       type,
       tags: tags && tags.length > 0 ? tags : undefined,
-      paid: type === 'investment' ? (paid ?? true) : undefined
+      paid: type === 'investment' ? (paid ?? true) : undefined,
+      benefit: benefit === true ? true : undefined
     };
   }
 
@@ -6477,11 +6529,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
 
     const income = Number(matchingEvents
-      .filter((event) => event.type === 'income' && !this.isInvestmentWithdrawalEvent(event))
+      .filter((event) => event.type === 'income' && !this.isInvestmentWithdrawalEvent(event) && !event.benefit)
       .reduce((sum, event) => sum + event.amount, 0)
       .toFixed(2));
     const expense = Number((matchingEvents
-      .filter((event) => event.type === 'expense')
+      .filter((event) => event.type === 'expense' && !event.benefit)
       .reduce((sum, event) => sum + event.amount, 0) + matchingForecasts.reduce((sum, forecast) => sum + forecast.amount, 0))
       .toFixed(2));
     const investment = Number(matchingEvents
@@ -6824,8 +6876,12 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     let totalOtherExpenses = 0;
     let totalCardExpenses = 0;
     let totalInvestments = 0;
+    let totalBenefitIncome = 0;
+    let totalBenefitExpense = 0;
     const activeSeriesAmounts = new Map<string, number>(inheritedDailyState.seriesAmounts);
-    let currentDailyFixedCost = this.sumMapValues(activeSeriesAmounts);
+    const activeBenefitSeriesIds = new Set<string>(inheritedDailyState.seriesBenefitIds);
+    let currentDailyFixedCost = 0;
+    let currentBenefitDailyFixedCost = 0;
 
     const projection: DayProjection[] = [];
 
@@ -6838,6 +6894,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
           otherExpense: 0,
           cardExpense: 0,
           investment: 0,
+          benefitIncome: 0,
+          benefitExpense: 0,
           fixedCost: 0,
           closingBalance: Number(runningBalance.toFixed(2)),
           events: [],
@@ -6856,25 +6914,37 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       let expense = 0;
       let otherExpense = 0;
       let investment = 0;
+      let benefitIncome = 0;
+      let benefitExpense = 0;
       const cardExpense = projectedCardInvoiceExpense;
       expense += projectedCardInvoiceExpense;
       let singleDayDailyAmount = 0;
+      let benefitSingleDayDailyAmount = 0;
       const seriesUpdates = new Map<string, number>();
       const seriesSkips = new Set<string>();
       const seriesOverrides = new Map<string, number>();
 
       for (const event of events) {
-        if (event.type === 'income' && !this.isInvestmentWithdrawalEvent(event)) {
-          income += event.amount;
-        }
+        if (event.benefit) {
+          if (event.type === 'income' && !this.isInvestmentWithdrawalEvent(event)) {
+            benefitIncome += event.amount;
+          }
+          if (event.type === 'expense') {
+            benefitExpense += event.amount;
+          }
+        } else {
+          if (event.type === 'income' && !this.isInvestmentWithdrawalEvent(event)) {
+            income += event.amount;
+          }
 
-        if (this.isInvestmentWithdrawalEvent(event)) {
-          investment -= event.amount;
-        }
+          if (this.isInvestmentWithdrawalEvent(event)) {
+            investment -= event.amount;
+          }
 
-        if (event.type === 'expense') {
-          expense += event.amount;
-          otherExpense += event.amount;
+          if (event.type === 'expense') {
+            expense += event.amount;
+            otherExpense += event.amount;
+          }
         }
 
         if (event.type === 'investment') {
@@ -6883,13 +6953,27 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
         if (event.type === 'daily') {
           if ((event.recurrenceKind ?? 'single') === 'single' || !event.seriesId) {
-            singleDayDailyAmount += event.amount;
+            if (event.benefit) {
+              benefitSingleDayDailyAmount += event.amount;
+            } else {
+              singleDayDailyAmount += event.amount;
+            }
           } else if (event.dailyOccurrenceAction === 'skip') {
             seriesSkips.add(event.seriesId);
           } else if (event.dailyOccurrenceAction === 'override') {
             seriesOverrides.set(event.seriesId, event.amount);
+            if (event.benefit) {
+              activeBenefitSeriesIds.add(event.seriesId);
+            } else {
+              activeBenefitSeriesIds.delete(event.seriesId);
+            }
           } else {
             seriesUpdates.set(event.seriesId, event.amount);
+            if (event.benefit) {
+              activeBenefitSeriesIds.add(event.seriesId);
+            } else {
+              activeBenefitSeriesIds.delete(event.seriesId);
+            }
           }
         }
       }
@@ -6900,13 +6984,17 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         }
       }
 
-      currentDailyFixedCost = this.sumDailySeriesValues(activeSeriesAmounts, seriesSkips, seriesOverrides) + singleDayDailyAmount;
+      currentDailyFixedCost = this.computeDailySeriesFixedCost(activeSeriesAmounts, seriesSkips, seriesOverrides, activeBenefitSeriesIds, false) + singleDayDailyAmount;
+      currentBenefitDailyFixedCost = this.computeDailySeriesFixedCost(activeSeriesAmounts, seriesSkips, seriesOverrides, activeBenefitSeriesIds, true) + benefitSingleDayDailyAmount;
 
+      benefitExpense += currentBenefitDailyFixedCost;
       totalIncome += income;
       totalExpenses += expense;
       totalOtherExpenses += otherExpense;
       totalCardExpenses += cardExpense;
       totalInvestments += investment;
+      totalBenefitIncome += benefitIncome;
+      totalBenefitExpense += benefitExpense;
 
       runningBalance += income;
       runningBalance -= expense + investment + currentDailyFixedCost;
@@ -6922,6 +7010,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         otherExpense,
         cardExpense,
         investment,
+        benefitIncome,
+        benefitExpense,
         fixedCost: currentDailyFixedCost,
         closingBalance: Number(runningBalance.toFixed(2)),
         events: visibleEvents,
@@ -6967,6 +7057,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       totalCardExpenses,
       totalInvestments,
       totalFixedCosts: projection.reduce((total, day) => total + day.fixedCost, 0),
+      totalBenefitIncome: totalBenefitIncome,
+      totalBenefitExpense: totalBenefitExpense,
       negativeDays: projection.filter((day) => day.closingBalance < 0).length,
       chartHeights: checkpoints,
       chartPoints,
@@ -7085,6 +7177,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   private buildDailyCarryState(definition: MonthDefinition, inheritedDailyState: DailyCarryState): DailyCarryState {
     let singleTotal = inheritedDailyState.singleTotal;
     const seriesAmounts = new Map<string, number>(inheritedDailyState.seriesAmounts);
+    const seriesBenefitIds = new Set<string>(inheritedDailyState.seriesBenefitIds);
 
     const sortedDailyEvents = definition.events
       .filter((event) => event.type === 'daily')
@@ -7100,11 +7193,17 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       }
 
       seriesAmounts.set(event.seriesId, event.amount);
+      if (event.benefit) {
+        seriesBenefitIds.add(event.seriesId);
+      } else {
+        seriesBenefitIds.delete(event.seriesId);
+      }
     }
 
     return {
       singleTotal,
-      seriesAmounts
+      seriesAmounts,
+      seriesBenefitIds
     };
   }
 
@@ -7118,7 +7217,13 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     return total;
   }
 
-  private sumDailySeriesValues(values: Map<string, number>, skips: Set<string>, overrides: Map<string, number>): number {
+  private computeDailySeriesFixedCost(
+    values: Map<string, number>,
+    skips: Set<string>,
+    overrides: Map<string, number>,
+    benefitIds: Set<string>,
+    wantBenefit: boolean
+  ): number {
     let total = 0;
 
     for (const [seriesId, amount] of values) {
@@ -7126,13 +7231,25 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
         continue;
       }
 
+      const isBenefit = benefitIds.has(seriesId);
+      if (isBenefit !== wantBenefit) {
+        continue;
+      }
+
       total += overrides.get(seriesId) ?? amount;
     }
 
     for (const [seriesId, amount] of overrides) {
-      if (!values.has(seriesId) && !skips.has(seriesId)) {
-        total += amount;
+      if (values.has(seriesId) || skips.has(seriesId)) {
+        continue;
       }
+
+      const isBenefit = benefitIds.has(seriesId);
+      if (isBenefit !== wantBenefit) {
+        continue;
+      }
+
+      total += amount;
     }
 
     return total;

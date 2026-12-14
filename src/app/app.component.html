@@ -712,6 +712,10 @@
             <span class="ledger-footer-label" data-tooltip="Soma de todas as faturas de cartão do mês">Cartão</span>
             <strong [ngClass]="getBalanceClass(month.totalCardExpenses)">{{ formatCurrency(month.totalCardExpenses) }}</strong>
           </div>
+          <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.totalBenefitIncome === 0 && month.totalBenefitExpense === 0">
+            <span class="ledger-footer-label" data-tooltip="Benefício recebido e gasto (não afeta o caixa)">Benefício</span>
+            <strong>{{ formatCurrency(month.totalBenefitIncome - month.totalBenefitExpense) }}</strong>
+          </div>
         </div>
       </article>
     </section>
@@ -1478,6 +1482,11 @@
         <span>Já depositei este investimento</span>
       </label>
 
+      <label class="launch-checkbox" *ngIf="launchForm.type === 'income' || launchForm.type === 'expense'">
+        <input type="checkbox" name="launchBenefit" [(ngModel)]="launchForm.benefit" />
+        <span>Benefício (vale-alimentação): não afeta o caixa</span>
+      </label>
+
       <div class="launch-tags-section launch-field--full">
         <label>
           Tags (categorias)
@@ -1652,6 +1661,11 @@
       <label *ngIf="showDailyInstallmentsField">
         Quantidade de vezes
         <input type="number" name="dailyInstallments" [(ngModel)]="dailyForm.installments" min="1" step="1" />
+      </label>
+
+      <label class="launch-checkbox">
+        <input type="checkbox" name="dailyBenefit" [(ngModel)]="dailyForm.benefit" />
+        <span>Benefício (vale-alimentação): não afeta o caixa</span>
       </label>
 
       <p class="launch-preview" *ngIf="recurrencePreviewText">{{ recurrencePreviewText }}</p>

@@ -459,7 +459,7 @@ export class BudgetCalculatorService {
   // -------------------------------------------------------------------------
 
   private isExpenseEvent(ev: FinancialEvent): boolean {
-    return (ev.type === 'expense' || ev.type === 'daily') && ev.suppressed !== true;
+    return (ev.type === 'expense' || ev.type === 'daily') && ev.suppressed !== true && ev.benefit !== true;
   }
 
   private isInvestmentWithdrawalEvent(ev: FinancialEvent): boolean {

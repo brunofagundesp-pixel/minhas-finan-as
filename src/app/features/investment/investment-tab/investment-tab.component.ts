@@ -981,7 +981,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
 
     const fixedRecurringExpenses = (month.events ?? [])
-      .filter((event) => event.type === 'expense' && event.recurrenceKind === 'fixed')
+      .filter((event) => event.type === 'expense' && event.recurrenceKind === 'fixed' && event.benefit !== true)
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
 
     const legacyDaily = !hasDailyEvents ? this.safeNumber(month.dailyFixedCost) : 0;
@@ -1139,19 +1139,19 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   private sumEvents(events: FinancialEvent[], type: FinancialEvent['type']): number {
     return events
-      .filter((event) => event.type === type && event.suppressed !== true)
+      .filter((event) => event.type === type && event.suppressed !== true && event.benefit !== true)
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
   }
 
   private sumIncomeExcludingWithdrawals(events: FinancialEvent[]): number {
     return (events ?? [])
-      .filter((event) => event.type === 'income' && !this.isInvestmentWithdrawal(event) && event.suppressed !== true)
+      .filter((event) => event.type === 'income' && !this.isInvestmentWithdrawal(event) && event.suppressed !== true && event.benefit !== true)
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
   }
 
   private sumNetInvestments(events: FinancialEvent[], _investmentEventById: Map<string, FinancialEvent>): number {
     const gross = (events ?? [])
-      .filter((event) => event.type === 'investment' && event.suppressed !== true && this.isDepositedInvestment(event))
+      .filter((event) => event.type === 'investment' && event.suppressed !== true && this.isDepositedInvestment(event) && event.benefit !== true)
       .reduce((sum, event) => sum + this.safeNumber(event.amount), 0);
 
     const withdrawals = (events ?? [])
