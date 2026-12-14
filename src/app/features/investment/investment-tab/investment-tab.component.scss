@@ -1474,3 +1474,10 @@
     justify-content: flex-start;
   }
 }
+
+.investment-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 0 24px;
+}

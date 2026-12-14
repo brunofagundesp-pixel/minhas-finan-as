@@ -98,7 +98,7 @@
 
         <article class="investment-card panel">
           <div class="investment-card__head">
-            <span class="investment-kicker">Percentual guardado</span>
+            <span class="investment-kicker">Percentual guardado</span>
             <span
               class="investment-badge"
               [class.investment-badge--good]="currentSavingsStatus === 'good'"
@@ -132,6 +132,7 @@
 
 
 
+      <div class="investment-two-col">
       <section class="investment-emergency panel">
         <header class="investment-section-head">
           <div>
@@ -204,7 +205,7 @@
               <div>
                 <small>Percentual da meta de 6 meses</small>
                 <strong>{{ formatPercent(emergencyProgress * 100) }}</strong>
-              </div>
+              </div>
               <div>
                 <small>Custo fixo médio</small>
                 <strong>{{ formatCurrency(fixedMonthlyCostEstimate) }}</strong>
@@ -212,20 +213,56 @@
             </div>
           </article>
 
-          <article class="investment-emergency-insight" [class.investment-emergency-insight--good]="emergencySuggestionTone === 'good'" [class.investment-emergency-insight--warning]="emergencySuggestionTone === 'warning'" [class.investment-emergency-insight--risk]="emergencySuggestionTone === 'risk'">
-            <strong>Leitura de previsibilidade</strong>
-            <p>{{ emergencySuggestionMessage }}</p>
-            <span
-              class="investment-badge investment-badge--muted"
-              *ngIf="emergencyShortfall > 0"
-              [title]="'Sugestão de aporte: ' + formatCurrency(suggestedEmergencyContribution) + '/mês'"
-            >
-              Faltam {{ formatCurrency(emergencyShortfall) }}
-            </span>
-          </article>
         </div>
         </ng-container>
       </section>
+
+      <section class="investment-goals panel">
+        <header class="investment-section-head">
+          <div>
+            <p class="eyebrow">metas de investimento</p>
+            <h3>Reserva, viagem e outros objetivos</h3>
+          </div>
+          <div class="investment-section-head-actions">
+            <span class="investment-info" title="Crie metas com nome próprio e acompanhe o avanço pelos lançamentos de investimento com a mesma tag.">?</span>
+            <button type="button" class="investment-section-toggle" (click)="toggleSection('goals')" [attr.aria-expanded]="!isSectionCollapsed('goals')" aria-label="Expandir ou minimizar seção">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <ng-container *ngIf="!isSectionCollapsed('goals')">
+        <div class="investment-goals-grid" *ngIf="investmentGoalProgresses.length > 0; else noInvestmentGoals">
+          <article class="investment-goal-card" *ngFor="let goal of investmentGoalProgresses; trackBy: trackByGoal">
+            <div class="investment-goal-card__head">
+              <span class="investment-kicker">{{ goal.budget.targetName }}</span>
+              <span class="investment-badge" [class.investment-badge--good]="goal.status === 'ok'" [class.investment-badge--warning]="goal.status === 'warning'" [class.investment-badge--danger]="goal.status === 'over'">
+                {{ goal.status === 'over' ? 'estourada' : (goal.status === 'warning' ? 'atenção' : 'ok') }}
+              </span>
+            </div>
+            <strong class="investment-goal-card__value">
+              {{ formatCurrency(goal.spent) }}
+              <span class="investment-goal-card__of">/ {{ formatCurrency(goal.budget.amount) }}</span>
+            </strong>
+            <div class="investment-goal-card__bar">
+              <div class="investment-goal-card__bar-fill" [style.width]="getGoalProgressWidth(goal)" [class.investment-goal-card__bar-fill--warning]="goal.status === 'warning'" [class.investment-goal-card__bar-fill--over]="goal.status === 'over'"></div>
+            </div>
+            <div class="investment-goal-card__foot">
+              <span class="investment-badge investment-badge--muted" [title]="'Percentual usado em ' + goal.periodLabel">{{ formatPercent(goal.percent) }}</span>
+              <span class="investment-goal-card__remaining" *ngIf="getGoalRemaining(goal) > 0">
+                faltam {{ formatCurrency(getGoalRemaining(goal)) }}
+              </span>
+            </div>
+          </article>
+        </div>
+        <ng-template #noInvestmentGoals>
+          <div class="investment-empty-inline">
+            Nenhuma meta de investimento criada ainda. Use a tela de metas e selecione “Investimento”.
+          </div>
+        </ng-template>
+        </ng-container>
+      </section>
+      </div>
 
 
 
