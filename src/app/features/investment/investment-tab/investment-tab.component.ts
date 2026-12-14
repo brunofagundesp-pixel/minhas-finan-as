@@ -97,6 +97,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   isWithdrawalModalOpen = false;
   isContributionDrawerOpen = false;
+  isHistoryDrawerOpen = false;
   selectedWithdrawalGoalId = '';
   withdrawalAmountInput = '';
   withdrawalAmount: number | null = null;
@@ -688,6 +689,14 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
     } else {
       this.collapsedSections.add(key);
     }
+  }
+
+  openHistoryDrawer(): void {
+    this.isHistoryDrawerOpen = true;
+  }
+
+  closeHistoryDrawer(): void {
+    this.isHistoryDrawerOpen = false;
   }
 
   onContributionAmountInputChange(rawValue: string): void {

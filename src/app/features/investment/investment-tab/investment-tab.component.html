@@ -77,9 +77,9 @@
           </div>
         </article>
 
-                <article class="investment-card panel">
+                        <article class="investment-card panel" (click)="openHistoryDrawer()" style="cursor:pointer;">
           <div class="investment-card__head">
-            <span class="investment-kicker">Média guardada no ano</span>
+            <span class="investment-kicker">Média guardada no ano</span>
             <span class="investment-badge investment-badge--muted">{{ selectedYear }}</span>
           </div>
           <strong class="investment-card__value">{{ formatPercent(averageSavingsRate) }}</strong>
@@ -266,68 +266,6 @@
 
 
 
-      <section class="investment-list panel">
-        <header class="investment-section-head">
-          <div>
-            <p class="eyebrow">histórico</p>
-            <h3>{{ historyLabel }}</h3>
-          </div>
-          <div class="investment-section-head-actions">
-            <span class="investment-info" title="Receita x investimento por mês, exibindo apenas os meses do ano selecionado.">?</span>
-            <button
-              type="button"
-              class="investment-section-toggle"
-              (click)="toggleSection('history')"
-              [attr.aria-expanded]="!isSectionCollapsed('history')"
-              aria-label="Expandir ou minimizar seção"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-          </div>
-        </header>
-
-        <ng-container *ngIf="!isSectionCollapsed('history')">
-        <div class="investment-table" *ngIf="monthSummaries.length > 0; else noSummariesYet">
-          <div class="investment-table-head">
-            <span>Mês</span>
-            <span>Receitas</span>
-            <span>Guardado</span>
-            <span>%</span>
-          </div>
-
-          <div class="investment-table-row" *ngFor="let month of monthSummaries; trackBy: trackByMonth">
-            <strong>{{ month.label }}</strong>
-            <div class="investment-table-cell">
-              <span>{{ formatCurrency(month.income) }}</span>
-              <div class="investment-row-bar">
-                <div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.income)"></div>
-              </div>
-            </div>
-            <div class="investment-table-cell investment-table-cell--invested">
-              <span>{{ formatCurrency(month.investment) }}</span>
-              <div class="investment-row-bar investment-row-bar--invested">
-                <div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.investment)"></div>
-              </div>
-            </div>
-            <span
-              class="investment-badge investment-rate-badge"
-              [class.investment-badge--good]="getSavingsStatus(month.savingsRate) === 'good'"
-              [class.investment-badge--warning]="getSavingsStatus(month.savingsRate) === 'warning'"
-              [class.investment-badge--danger]="getSavingsStatus(month.savingsRate) === 'low'"
-              [class.investment-badge--muted]="getSavingsStatus(month.savingsRate) === 'neutral'"
-            >
-              {{ formatPercent(month.savingsRate) }}
-            </span>
-          </div>
-        </div>
-
-        <ng-template #noSummariesYet>
-          <div class="investment-empty-inline">
-            Nenhum mês disponível para {{ selectedYear }} ainda.
-          </div>
-        </ng-template>
-        </ng-container>
-      </section>
     </ng-container>
 
     <ng-template #noInvestmentData>
@@ -513,6 +451,54 @@
         </div>
       </form>
     </aside>
+    </div>
+
+  <div class="investment-history-drawer" *ngIf="isHistoryDrawerOpen" role="dialog" aria-modal="true" aria-label="Histórico de investimentos">
+    <div class="investment-history-backdrop" (click)="closeHistoryDrawer()"></div>
+    <aside class="investment-history-panel">
+      <header class="investment-history-head">
+        <div>
+          <p class="eyebrow">histórico</p>
+          <h3>{{ historyLabel }}</h3>
+        </div>
+        <div class="investment-year-nav">
+          <button type="button" class="investment-nav-arrow" (click)="goToPreviousYear()" [disabled]="!canGoPreviousYear" aria-label="Ano anterior">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span class="investment-year-label">{{ selectedYear }}</span>
+          <button type="button" class="investment-nav-arrow" (click)="goToNextYear()" [disabled]="!canGoNextYear" aria-label="Próximo ano">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <button type="button" class="investment-withdrawal-close" (click)="closeHistoryDrawer()" aria-label="Fechar">×</button>
+      </header>
+
+      <div class="investment-table" *ngIf="monthSummaries.length > 0; else noSummariesYet">
+        <div class="investment-table-head">
+          <span>Mês</span>
+          <span>Receitas</span>
+          <span>Guardado</span>
+          <span>%</span>
+        </div>
+        <div class="investment-table-row" *ngFor="let month of monthSummaries; trackBy: trackByMonth">
+          <strong>{{ month.label }}</strong>
+          <div class="investment-table-cell">
+            <span>{{ formatCurrency(month.income) }}</span>
+            <div class="investment-row-bar"><div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.income)"></div></div>
+          </div>
+          <div class="investment-table-cell investment-table-cell--invested">
+            <span>{{ formatCurrency(month.investment) }}</span>
+            <div class="investment-row-bar investment-row-bar--invested"><div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.investment)"></div></div>
+          </div>
+          <span class="investment-badge investment-rate-badge" [class.investment-badge--good]="getSavingsStatus(month.savingsRate) === 'good'" [class.investment-badge--warning]="getSavingsStatus(month.savingsRate) === 'warning'" [class.investment-badge--danger]="getSavingsStatus(month.savingsRate) === 'low'" [class.investment-badge--muted]="getSavingsStatus(month.savingsRate) === 'neutral'">
+            {{ formatPercent(month.savingsRate) }}
+          </span>
+        </div>
+      </div>
+      <ng-template #noSummariesYet>
+        <div class="investment-empty-inline">Nenhum mês disponível para {{ selectedYear }} ainda.</div>
+      </ng-template>
+    </aside>
   </div>
 
-</section>
+</section>
