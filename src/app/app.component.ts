@@ -2230,14 +2230,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   getMonthAverageDailySpendDays(month: MonthSummary): number {
-    const daysInMonth = new Date(month.year, month.monthNumber, 0).getDate();
-    const now = new Date();
-
-    if (month.year === now.getFullYear() && month.monthNumber === now.getMonth() + 1) {
-      return Math.max(1, Math.min(daysInMonth, now.getDate()));
-    }
-
-    return daysInMonth;
+    return new Date(month.year, month.monthNumber, 0).getDate();
   }
 
   getMonthAverageDailySpend(month: MonthSummary): number {
