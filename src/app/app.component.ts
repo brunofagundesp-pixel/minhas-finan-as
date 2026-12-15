@@ -252,6 +252,12 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   authorizationState$: Observable<'checking' | 'authorized' | 'blocked'>;
   isLoading = true;
   dataError = '';
+
+  isDashboardMovementsDrawerOpen = false;
+  dashboardMovementsMode: 'performance' | 'cost' | 'daily' | 'savings' = 'performance';
+  dashboardMovementsFilter: 'income' | 'expense' = 'expense';
+  private _dashboardMovementsCacheKey = '';
+  private _dashboardMovementsCache: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
   isSavingLaunch = false;
 
   /** Data alvo (YYYY-MM-DD) consultada no card de previsão de saldo. */
@@ -3565,6 +3571,31 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     return day.day;
   }
 
+  trackDashboardMovementGroup(_index: number, group: { day: number }): number {
+    return group.day;
+  }
+
+  trackDashboardMovementItem(_index: number, item: { day: number; label: string; amount: number }): string {
+    return `${item.day}-${item.label}-${item.amount}`;
+  }
+
+  movementAvatarClass(item: { type: string; amount: number; complement?: string }): string {
+    if (item.complement && (item.type === 'investment' || item.type === 'withdrawal')) return 'movement-avatar movement-avatar--objective';
+    if (item.type === 'investment') return 'movement-avatar movement-avatar--investment';
+    if (item.type === 'withdrawal') return 'movement-avatar movement-avatar--withdrawal';
+    if (item.type === 'expense' || item.type === 'daily') return 'movement-avatar movement-avatar--negative';
+    if (item.type === 'income') return 'movement-avatar movement-avatar--positive';
+    return item.amount >= 0 ? 'movement-avatar movement-avatar--positive' : 'movement-avatar movement-avatar--negative';
+  }
+
+  movementHasObjective(item: { type?: string; complement?: string }): boolean {
+    return !!item.complement && (item.type === 'investment' || item.type === 'withdrawal');
+  }
+
+  movementArrowUp(item: { type: string; amount: number }): boolean {
+    return item.type === 'income' || item.type === 'investment';
+  }
+
   trackEventBy(index: number, event: FinancialEvent): string {
     const paidFlag = event.paid ? '-p' : '';
     if (event.id) {
@@ -3857,6 +3888,63 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       details.open = false;
       details.classList.remove('day-notes--upward');
     }
+  }
+
+  openDashboardMovementsDrawer(mode: 'performance' | 'cost' | 'daily' | 'savings'): void {
+    this.dashboardMovementsMode = mode;
+    if (mode === 'performance') this.dashboardMovementsFilter = 'expense';
+    if (mode === 'cost') this.dashboardMovementsFilter = 'income';
+    if (mode === 'daily') this.dashboardMovementsFilter = 'expense';
+    if (mode === 'savings') this.dashboardMovementsFilter = 'expense';
+    this.isDashboardMovementsDrawerOpen = true;
+  }
+
+  closeDashboardMovementsDrawer(): void {
+    this.isDashboardMovementsDrawerOpen = false;
+  }
+
+  get dashboardMovementsItems(): Array<{ day: number; type: string; label: string; amount: number; complement: string }> {
+    const month = this.dashboardSelectedMonth;
+    if (!month) return [];
+    const key = `${month.key}|${this.dashboardMovementsMode}|${this.dashboardMovementsFilter}`;
+    if (this._dashboardMovementsCacheKey === key) {
+      return this._dashboardMovementsCache;
+    }
+    const items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+    for (const day of this.getFilteredMonthProjection(month)) {
+      for (const ev of day.events) {
+        if (this.dashboardMovementsMode === 'daily') {
+          if (ev.type !== 'daily') continue;
+        } else if (this.dashboardMovementsMode === 'savings') {
+          const isW = ev.type === 'income' && !!ev.investmentSourceEventId;
+          if (ev.type !== 'investment' && !isW) continue;
+        } else if (this.dashboardMovementsMode === 'performance' || this.dashboardMovementsMode === 'cost') {
+          if (ev.type !== 'income' && ev.type !== 'expense') continue;
+          if (this.dashboardMovementsFilter === 'income' && ev.type !== 'income') continue;
+          if (this.dashboardMovementsFilter === 'expense' && ev.type !== 'expense') continue;
+        }
+        const isW = ev.type === 'income' && !!ev.investmentSourceEventId;
+        const itemType = isW ? 'withdrawal' : ev.type;
+        items.push({ day: day.day, type: itemType, label: ev.label || ev.type, amount: Number(ev.amount) || 0, complement: (ev.tags && ev.tags.length) ? ev.tags.join(', ') : '' });
+      }
+    }
+    const sorted = items.sort((a, b) => b.day - a.day);
+    this._dashboardMovementsCacheKey = key;
+    this._dashboardMovementsCache = sorted;
+    return sorted;
+  }
+
+  get dashboardMovementsGroupedByDay(): Array<{ day: number; items: any[] }> {
+    const groups: { [key: number]: any[] } = {};
+    for (const item of this.dashboardMovementsItems) {
+      if (!groups[item.day]) groups[item.day] = [];
+      groups[item.day].push(item);
+    }
+    return Object.keys(groups).map((d) => ({ day: Number(d), items: groups[Number(d)] })).sort((a, b) => b.day - a.day);
+  }
+
+  get dashboardMovementsTotal(): number {
+    return Number(this.dashboardMovementsItems.reduce((s, i) => s + i.amount, 0).toFixed(2));
   }
 
   openDayDetails(month: MonthSummary, day: DayProjection): void {

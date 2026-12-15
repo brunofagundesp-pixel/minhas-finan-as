@@ -6656,3 +6656,36 @@
     }
   }
 }
+
+.investment-history-drawer { position: fixed; inset: 0; z-index: 1000; }
+.investment-history-backdrop { position: absolute; inset: 0; background: rgba(15,23,42,0.4); }
+.investment-history-panel { position: absolute; top: 0; right: 0; width: 620px; max-width: 95vw; height: 100%; background: #fff; padding: 24px; overflow-y: auto; box-shadow: -4px 0 24px rgba(0,0,0,0.12); }
+.investment-history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+
+.movements-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.movements-filter button { border: 1px solid #d7e2f1; background: #fff; color: #3a4e69; border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.movements-filter button.active { background: #1f5cc2; color: #fff; border-color: #1f5cc2; }
+.movements-list { display: flex; flex-direction: column; gap: 12px; }
+.movements-day-group { display: flex; flex-direction: column; gap: 6px; }
+.movements-day-header { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #3a4e69; text-transform: uppercase; }
+.movements-day-count { color: #8a95a6; }
+.movements-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef2f7; }
+.movements-icon { width: 24px; height: 24px; border-radius: 6px; background: #edf3ff; color: #1f5cc2; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.movements-info { display: flex; flex-direction: column; min-width: 0; }
+.movements-desc { font-size: 13px; font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.movements-complement { font-size: 11px; color: #8a95a6; }
+.movements-amount { font-size: 13px; font-weight: 600; color: #0f172a; text-align: right; }
+.movements-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-weight: 700; }
+
+.movement-avatar { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.movement-avatar--positive { background: #dcfce7; color: #16a34a; }
+.movement-avatar--negative { background: #fee2e2; color: #dc2626; }
+.movement-avatar--investment { background: #dbeafe; color: #2563eb; }
+.movement-avatar--withdrawal { background: #fee2e2; color: #dc2626; }
+.movement-avatar--objective { background: #dbeafe; color: #2563eb; }
+
+.drawer-month-nav { display: flex; align-items: center; gap: 8px; }
+.drawer-nav-arrow { width: 32px; height: 32px; border: 1px solid #d7e2f1; background: #fff; color: #3a4e69; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+.drawer-nav-arrow:hover { background: #f1f5f9; border-color: #b9c9e0; }
+.drawer-close-btn { width: 32px; height: 32px; border: 1px solid #d7e2f1; background: #fff; color: #3a4e69; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; cursor: pointer; }
+.drawer-close-btn:hover { background: #f1f5f9; border-color: #b9c9e0; }

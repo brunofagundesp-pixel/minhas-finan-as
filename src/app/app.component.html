@@ -951,7 +951,7 @@
 
       <ng-container *ngIf="dashboardSelectedMonth as month">
       <section class="dashboard-kpis-grid">
-        <article class="dashboard-kpi-card dashboard-kpi-card--performance">
+        <article class="dashboard-kpi-card dashboard-kpi-card--performance" (click)="openDashboardMovementsDrawer('performance')" style="cursor:pointer;">
           <div class="dashboard-kpi-head">
             <span class="dashboard-kpi-label">Performance do mês</span>
             <span class="dashboard-badge" [ngClass]="getMonthResultBadgeClass(month)">{{ getMonthResultBadgeLabel(month) }}</span>
@@ -989,7 +989,7 @@
           <p class="dashboard-kpi-hint">{{ month.title }} {{ month.year }} · entradas menos todas as saídas do mês.</p>
         </article>
 
-        <article class="dashboard-kpi-card dashboard-kpi-card--savings">
+        <article class="dashboard-kpi-card dashboard-kpi-card--savings" (click)="openDashboardMovementsDrawer('savings')" style="cursor:pointer;">
           <div class="dashboard-kpi-head">
             <span class="dashboard-kpi-label">Economizado</span>
             <span class="dashboard-badge" [ngClass]="getMonthSavedGoalBadgeClass(month)">{{ getMonthSavedGoalBadgeLabel(month) }}</span>
@@ -1018,7 +1018,7 @@
           <p class="dashboard-kpi-hint">Investido {{ formatCurrency(month.totalInvestments) }} de {{ formatCurrency(month.totalIncome) }} em receitas.</p>
         </article>
 
-        <article class="dashboard-kpi-card dashboard-kpi-card--cost">
+        <article class="dashboard-kpi-card dashboard-kpi-card--cost" (click)="openDashboardMovementsDrawer('cost')" style="cursor:pointer;">
           <div class="dashboard-kpi-head">
             <span class="dashboard-kpi-label">Custo de vida</span>
             <span
@@ -1051,7 +1051,7 @@
           <p class="dashboard-kpi-hint">Todos os gastos do mês, sem contar investimentos.</p>
         </article>
 
-        <article class="dashboard-kpi-card dashboard-kpi-card--daily">
+        <article class="dashboard-kpi-card dashboard-kpi-card--daily" (click)="openDashboardMovementsDrawer('daily')" style="cursor:pointer;">
           <div class="dashboard-kpi-head">
             <span class="dashboard-kpi-label">Diário médio</span>
             <span class="dashboard-badge dashboard-badge--neutral">{{ getMonthAverageDailySpendDays(month) }} dias</span>
@@ -1822,4 +1822,61 @@
   <button type="button" class="feedback-btn feedback-btn--send" (click)="closeFeedback()">Fechar</button>
 </footer>
   </div>
+</div>
+
+<div class="investment-history-drawer" *ngIf="isDashboardMovementsDrawerOpen" role="dialog" aria-modal="true" aria-label="Movimentações">
+  <div class="investment-history-backdrop" (click)="closeDashboardMovementsDrawer()"></div>
+  <aside class="investment-history-panel">
+    <header class="investment-history-head">
+      <div>
+        <p class="eyebrow">movimentações</p>
+        <div class="drawer-month-nav">
+          <button type="button" class="drawer-nav-arrow" (click)="dashboardGoToPreviousMonth()" aria-label="Mês anterior">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <h3>{{ dashboardSelectedMonth?.title }} {{ dashboardSelectedMonth?.year }}</h3>
+          <button type="button" class="drawer-nav-arrow" (click)="dashboardGoToNextMonth()" aria-label="Próximo mês">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="drawer-close-btn" (click)="closeDashboardMovementsDrawer()" aria-label="Fechar">×</button>
+    </header>
+
+    <div class="movements-filter" *ngIf="dashboardMovementsMode === 'performance' || dashboardMovementsMode === 'cost'">
+      <button type="button" [class.active]="dashboardMovementsFilter === 'expense'" (click)="dashboardMovementsFilter = 'expense'">Saídas</button>
+      <button type="button" [class.active]="dashboardMovementsFilter === 'income'" (click)="dashboardMovementsFilter = 'income'">Entradas</button>
+    </div>
+
+    <div class="movements-list" *ngIf="dashboardMovementsGroupedByDay.length > 0; else noDashMovements">
+      <div class="movements-day-group" *ngFor="let group of dashboardMovementsGroupedByDay; trackBy: trackDashboardMovementGroup">
+        <div class="movements-day-header">
+          <span>Dia {{ group.day }}</span>
+          <span class="movements-day-count">{{ group.items.length }}</span>
+        </div>
+        <div class="movements-row" *ngFor="let item of group.items; trackBy: trackDashboardMovementItem">
+          <span [class]="movementAvatarClass(item)">
+            <svg *ngIf="movementHasObjective(item)" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+            <ng-container *ngIf="!movementHasObjective(item)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" *ngIf="movementArrowUp(item)"><polyline points="18 15 12 9 6 15"/></svg>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" *ngIf="!movementArrowUp(item)"><polyline points="6 9 12 15 18 9"/></svg>
+            </ng-container>
+          </span>
+          <div class="movements-info">
+            <span class="movements-desc">{{ item.label }}</span>
+            <span class="movements-complement" *ngIf="item.complement">{{ item.complement }}</span>
+          </div>
+          <span class="movements-amount">{{ formatCurrency(item.amount) }}</span>
+        </div>
+      </div>
+    </div>
+    <ng-template #noDashMovements>
+      <div class="investment-empty-inline">Nenhuma movimentação neste período.</div>
+    </ng-template>
+
+    <div class="movements-summary">
+      <span>Total</span>
+      <strong>{{ formatCurrency(dashboardMovementsTotal) }}</strong>
+    </div>
+  </aside>
 </div>

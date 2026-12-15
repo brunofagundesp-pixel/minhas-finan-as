@@ -17,6 +17,9 @@
       >
         Resgatar
       </button>
+      <select class="investment-month-select" [(ngModel)]="selectedMonthNumber">
+        <option *ngFor="let m of monthNamesList; let i = index" [ngValue]="i + 1">{{ m }}</option>
+      </select>
       <div class="investment-year-nav">
         <button type="button" class="investment-nav-arrow" (click)="goToPreviousYear()" [disabled]="!canGoPreviousYear" aria-label="Ano anterior">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -58,12 +61,12 @@
           </div>
         </article>
 
-        <article class="investment-card panel">
+                <article class="investment-card panel" (click)="openMovementsDrawer('investment', ['investment', 'withdrawal'])" style="cursor:pointer;">
           <div class="investment-card__head">
             <span class="investment-kicker">Aporte mensal</span>
-            <span class="investment-badge investment-badge--muted">{{ currentMonthSummary.label }}</span>
+            <span class="investment-badge investment-badge--muted">{{ selectedMonthSummary.label }}</span>
           </div>
-          <strong class="investment-card__value">{{ formatCurrency(currentMonthInvestment) }}</strong>
+          <strong class="investment-card__value">{{ formatCurrency(selectedMonthInvestment) }}</strong>
           <div class="investment-card__badges">
             <span
               class="investment-badge"
@@ -77,9 +80,41 @@
           </div>
         </article>
 
-                        <article class="investment-card panel" (click)="openHistoryDrawer()" style="cursor:pointer;">
+                                <article class="investment-card panel">
           <div class="investment-card__head">
-            <span class="investment-kicker">Média guardada no ano</span>
+            <span class="investment-kicker">Percentual guardado no mês</span>
+            <span
+              class="investment-badge"
+              [class.investment-badge--good]="getSavingsStatus(selectedMonthSavingsRate) === 'good'"
+              [class.investment-badge--warning]="getSavingsStatus(selectedMonthSavingsRate) === 'warning'"
+              [class.investment-badge--warning]="getSavingsStatus(selectedMonthSavingsRate) === 'low'"
+              [class.investment-badge--muted]="getSavingsStatus(selectedMonthSavingsRate) === 'neutral'"
+            >
+              {{ getSavingsStatusLabel(selectedMonthSavingsRate) }}
+            </span>
+          </div>
+          <strong class="investment-card__value"
+            [class.investment-card__value--good]="getSavingsStatus(selectedMonthSavingsRate) === 'good'"
+            [class.investment-card__value--warning]="getSavingsStatus(selectedMonthSavingsRate) === 'warning'"
+            [class.investment-card__value--warning]="getSavingsStatus(selectedMonthSavingsRate) === 'low'"
+          >{{ formatPercent(selectedMonthSavingsRate) }}</strong>
+          <div class="investment-progress" [title]="savingsTargetLabel(selectedMonthSavingsRate)">
+            <div class="investment-progress__track">
+              <div
+                class="investment-progress__fill"
+                [style.width]="getSavingsProgressWidth(selectedMonthSavingsRate)"
+                [class.investment-progress__fill--warning]="getSavingsStatus(selectedMonthSavingsRate) === 'warning'"
+                [class.investment-progress__fill--low]="getSavingsStatus(selectedMonthSavingsRate) === 'low'"
+              ></div>
+              <span class="investment-progress__marker" [style.left]="savingsTargetMarkerLeft" title="Meta de 20%"></span>
+            </div>
+            <span class="investment-progress__caption">meta {{ savingsTargetPercent }}%</span>
+          </div>
+        </article>
+
+        <article class="investment-card panel" (click)="openHistoryDrawer()" style="cursor:pointer;">
+          <div class="investment-card__head">
+            <span class="investment-kicker">Média guardada no ano</span>
             <span class="investment-badge investment-badge--muted">{{ selectedYear }}</span>
           </div>
           <strong class="investment-card__value">{{ formatPercent(averageSavingsRate) }}</strong>
@@ -88,43 +123,11 @@
               class="investment-badge"
               [class.investment-badge--good]="getSavingsStatus(averageSavingsRate) === 'good'"
               [class.investment-badge--warning]="getSavingsStatus(averageSavingsRate) === 'warning'"
-              [class.investment-badge--danger]="getSavingsStatus(averageSavingsRate) === 'low'"
+              [class.investment-badge--warning]="getSavingsStatus(averageSavingsRate) === 'low'"
               [class.investment-badge--muted]="getSavingsStatus(averageSavingsRate) === 'neutral'"
             >
               {{ getSavingsStatusLabel(averageSavingsRate) }}
             </span>
-          </div>
-        </article>
-
-        <article class="investment-card panel">
-          <div class="investment-card__head">
-            <span class="investment-kicker">Percentual guardado</span>
-            <span
-              class="investment-badge"
-              [class.investment-badge--good]="currentSavingsStatus === 'good'"
-              [class.investment-badge--warning]="currentSavingsStatus === 'warning'"
-              [class.investment-badge--danger]="currentSavingsStatus === 'low'"
-              [class.investment-badge--muted]="currentSavingsStatus === 'neutral'"
-            >
-              {{ currentSavingsStatusLabel }}
-            </span>
-          </div>
-          <strong class="investment-card__value"
-            [class.investment-card__value--good]="currentSavingsStatus === 'good'"
-            [class.investment-card__value--warning]="currentSavingsStatus === 'warning'"
-            [class.investment-card__value--danger]="currentSavingsStatus === 'low'"
-          >{{ formatPercent(currentMonthSavingsRate) }}</strong>
-          <div class="investment-progress" [title]="savingsTargetLabel(currentMonthSavingsRate)">
-            <div class="investment-progress__track">
-              <div
-                class="investment-progress__fill"
-                [style.width]="getSavingsProgressWidth(currentMonthSavingsRate)"
-                [class.investment-progress__fill--warning]="currentSavingsStatus === 'warning'"
-                [class.investment-progress__fill--low]="currentSavingsStatus === 'low'"
-              ></div>
-              <span class="investment-progress__marker" [style.left]="savingsTargetMarkerLeft" title="Meta de 20%"></span>
-            </div>
-            <span class="investment-progress__caption">meta {{ savingsTargetPercent }}%</span>
           </div>
         </article>
 
@@ -174,7 +177,7 @@
                   class="investment-badge"
                   [class.investment-badge--good]="emergencySuggestionTone === 'good'"
                   [class.investment-badge--warning]="emergencySuggestionTone === 'warning'"
-                  [class.investment-badge--danger]="emergencySuggestionTone === 'risk'"
+                  [class.investment-badge--warning]="emergencySuggestionTone === 'risk'"
                   [class.investment-badge--muted]="emergencySuggestionTone === 'neutral'"
                 >
                   {{ emergencySuggestionLabel }}
@@ -236,7 +239,7 @@
           <article class="investment-goal-card" *ngFor="let goal of investmentGoalProgresses; trackBy: trackByGoal">
             <div class="investment-goal-card__head">
               <span class="investment-kicker">{{ goal.budget.targetName }}</span>
-              <span class="investment-badge" [class.investment-badge--good]="goal.status === 'ok'" [class.investment-badge--warning]="goal.status === 'warning'" [class.investment-badge--danger]="goal.status === 'over'">
+              <span class="investment-badge" [class.investment-badge--good]="goal.status === 'ok'" [class.investment-badge--warning]="goal.status === 'warning'" [class.investment-badge--warning]="goal.status === 'over'">
                 {{ goal.status === 'over' ? 'estourada' : (goal.status === 'warning' ? 'atenção' : 'ok') }}
               </span>
             </div>
@@ -490,7 +493,7 @@
             <span>{{ formatCurrency(month.investment) }}</span>
             <div class="investment-row-bar investment-row-bar--invested"><div class="investment-row-bar__fill" [style.width]="getHistoryBarWidth(month.investment)"></div></div>
           </div>
-          <span class="investment-badge investment-rate-badge" [class.investment-badge--good]="getSavingsStatus(month.savingsRate) === 'good'" [class.investment-badge--warning]="getSavingsStatus(month.savingsRate) === 'warning'" [class.investment-badge--danger]="getSavingsStatus(month.savingsRate) === 'low'" [class.investment-badge--muted]="getSavingsStatus(month.savingsRate) === 'neutral'">
+          <span class="investment-badge investment-rate-badge" [class.investment-badge--good]="getSavingsStatus(month.savingsRate) === 'good'" [class.investment-badge--warning]="getSavingsStatus(month.savingsRate) === 'warning'" [class.investment-badge--warning]="getSavingsStatus(month.savingsRate) === 'low'" [class.investment-badge--muted]="getSavingsStatus(month.savingsRate) === 'neutral'">
             {{ formatPercent(month.savingsRate) }}
           </span>
         </div>
@@ -498,7 +501,67 @@
       <ng-template #noSummariesYet>
         <div class="investment-empty-inline">Nenhum mês disponível para {{ selectedYear }} ainda.</div>
       </ng-template>
+        </aside>
+  </div>
+
+  <div class="investment-history-drawer" *ngIf="isMovementsDrawerOpen" role="dialog" aria-modal="true" aria-label="Movimentações">
+    <div class="investment-history-backdrop" (click)="closeMovementsDrawer()"></div>
+    <aside class="investment-history-panel">
+      <header class="investment-history-head">
+        <div>
+          <p class="eyebrow">movimentações</p>
+          <div class="drawer-month-nav">
+            <button type="button" class="drawer-nav-arrow" (click)="goToPreviousMovementsMonth()" aria-label="Mês anterior">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <h3>{{ movementsMonthLabel }}</h3>
+            <button type="button" class="drawer-nav-arrow" (click)="goToNextMovementsMonth()" aria-label="Próximo mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="drawer-close-btn" (click)="closeMovementsDrawer()" aria-label="Fechar">×</button>
+      </header>
+
+      <div class="movements-filter">
+        <button type="button" *ngIf="movementsAllowedTypes.length > 1" [class.active]="movementsFilter === 'all'" (click)="movementsFilter = 'all'">Todos</button>
+        <button type="button" *ngIf="movementsAllowedTypes.includes('income')" [class.active]="movementsFilter === 'income'" (click)="movementsFilter = 'income'">Entradas</button>
+        <button type="button" *ngIf="movementsAllowedTypes.includes('expense')" [class.active]="movementsFilter === 'expense'" (click)="movementsFilter = 'expense'">Saídas</button>
+        <button type="button" *ngIf="movementsAllowedTypes.includes('investment')" [class.active]="movementsFilter === 'investment'" (click)="movementsFilter = 'investment'">Aportes</button>
+        <button type="button" *ngIf="movementsAllowedTypes.includes('withdrawal')" [class.active]="movementsFilter === 'withdrawal'" (click)="movementsFilter = 'withdrawal'">Resgates</button>
+      </div>
+
+      <div class="movements-list" *ngIf="movementsGroupedByDay.length > 0; else noMovements">
+        <div class="movements-day-group" *ngFor="let group of movementsGroupedByDay; trackBy: trackByDay">
+          <div class="movements-day-header">
+            <span>{{ group.day }} de {{ movementsMonthLabel.split(' ')[0] | titlecase }}</span>
+            <span class="movements-day-count">{{ group.items.length }}</span>
+          </div>
+          <div class="movements-row" *ngFor="let item of group.items; trackBy: trackByIndex">
+            <span [class]="movementAvatarClass(item)">
+              <svg *ngIf="movementHasObjective(item)" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+              <ng-container *ngIf="!movementHasObjective(item)">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" *ngIf="movementArrowUp(item)"><polyline points="18 15 12 9 6 15"/></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" *ngIf="!movementArrowUp(item)"><polyline points="6 9 12 15 18 9"/></svg>
+              </ng-container>
+            </span>
+            <div class="movements-info">
+              <span class="movements-desc">{{ item.label }}</span>
+              <span class="movements-complement" *ngIf="item.complement">{{ item.complement }}</span>
+            </div>
+            <span class="movements-amount">{{ formatCurrency(item.amount) }}</span>
+          </div>
+        </div>
+      </div>
+      <ng-template #noMovements>
+        <div class="investment-empty-inline">Nenhuma movimentação neste período.</div>
+      </ng-template>
+
+      <div class="movements-summary">
+        <span>Total movimentado</span>
+        <strong>{{ formatCurrency(movementsTotal) }}</strong>
+      </div>
     </aside>
   </div>
 
-</section>
+</section>

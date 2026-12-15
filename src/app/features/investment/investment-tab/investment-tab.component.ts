@@ -89,15 +89,21 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
   private emergencyReserveGoalTagKeys = new Set<string>();
     private allMonthSummaries: InvestmentMonthSummary[] = [];
   private monthDefinitions: MonthDefinition[] = [];
-  private seriesDefinitions: SeriesDefinition[] = [];
+  private seriesDefinitions: SeriesDefinition[] = [];
   private allInvestmentSources: InvestmentSource[] = [];
   private allWithdrawalGoals: InvestmentWithdrawalGoal[] = [];
   selectedYear = this.currentYear;
+  selectedMonthNumber = this.today.getMonth() + 1;
   availableYears: number[] = [];
 
   isWithdrawalModalOpen = false;
   isContributionDrawerOpen = false;
   isHistoryDrawerOpen = false;
+  isMovementsDrawerOpen = false;
+  movementsFilter: 'all' | 'income' | 'expense' | 'investment' | 'withdrawal' = 'all';
+  movementsAllowedTypes: string[] = ['income', 'expense', 'investment', 'withdrawal'];
+  movementsYear = this.currentYear;
+  movementsMonth = this.today.getMonth() + 1;
   selectedWithdrawalGoalId = '';
   withdrawalAmountInput = '';
   withdrawalAmount: number | null = null;
@@ -152,7 +158,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
           const enrichedMonths = this.enrichMonthsWithSeries(months ?? []);
           this.allInvestmentSources = this.buildInvestmentSources(enrichedMonths);
           this.allWithdrawalGoals = this.buildWithdrawalGoals(investmentBudgets as Budget[], this.allInvestmentSources);
-          this.allMonthSummaries = this.buildMonthSummaries(enrichedMonths);
+          this.allMonthSummaries = this.buildMonthSummaries(enrichedMonths);
           this.availableYears = this.buildAvailableYears(this.allMonthSummaries);
           if (!this.availableYears.includes(this.selectedYear) && this.selectedYear !== this.currentYear) {
             this.selectedYear = this.currentYear;
@@ -183,6 +189,20 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
     return this.allMonthSummaries.find(
       (summary) => summary.year === currentYear && summary.monthNumber === currentMonth
     ) ?? this.buildCurrentMonthFallback(currentYear, currentMonth);
+  }
+
+  get selectedMonthSummary(): InvestmentMonthSummary {
+    return this.allMonthSummaries.find(
+      (summary) => summary.year === this.selectedYear && summary.monthNumber === this.selectedMonthNumber
+    ) ?? this.buildCurrentMonthFallback(this.selectedYear, this.selectedMonthNumber);
+  }
+
+  get monthName(): string {
+    return this.monthNames[this.selectedMonthNumber - 1] ?? '';
+  }
+
+  get monthNamesList(): string[] {
+    return this.monthNames;
   }
 
   get averageSavingsRate(): number | null {
@@ -301,6 +321,14 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   get currentMonthInvestment(): number {
     return this.currentMonthSummary.investment;
+  }
+
+  get selectedMonthInvestment(): number {
+    return this.selectedMonthSummary.investment;
+  }
+
+  get selectedMonthSavingsRate(): number | null {
+    return this.selectedMonthSummary.savingsRate;
   }
 
   get currentMonthIncome(): number {
@@ -683,6 +711,31 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
     return this.collapsedSections.has(key);
   }
 
+  trackByIndex(index: number): number {
+    return index;
+  }
+
+  trackByDay(index: number, group: { day: number; items: any[] }): number {
+    return group.day;
+  }
+
+  movementAvatarClass(item: { type: string; amount: number; complement?: string }): string {
+    if (item.complement && (item.type === 'investment' || item.type === 'withdrawal')) return 'movement-avatar movement-avatar--objective';
+    if (item.type === 'investment') return 'movement-avatar movement-avatar--investment';
+    if (item.type === 'withdrawal') return 'movement-avatar movement-avatar--withdrawal';
+    if (item.type === 'expense' || item.type === 'daily') return 'movement-avatar movement-avatar--negative';
+    if (item.type === 'income') return 'movement-avatar movement-avatar--positive';
+    return item.amount >= 0 ? 'movement-avatar movement-avatar--positive' : 'movement-avatar movement-avatar--negative';
+  }
+
+  movementHasObjective(item: { complement?: string }): boolean {
+    return !!item.complement;
+  }
+
+  movementArrowUp(item: { type: string; amount: number }): boolean {
+    return item.type === 'income' || item.type === 'investment';
+  }
+
   toggleSection(key: string): void {
     if (this.collapsedSections.has(key)) {
       this.collapsedSections.delete(key);
@@ -697,6 +750,115 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
 
   closeHistoryDrawer(): void {
     this.isHistoryDrawerOpen = false;
+  }
+
+  openMovementsDrawer(initialFilter: 'all' | 'income' | 'expense' | 'investment' | 'withdrawal' = 'all', allowedTypes: string[] = ['income', 'expense', 'investment', 'withdrawal']): void {
+    this.movementsFilter = initialFilter;
+    this.movementsAllowedTypes = allowedTypes;
+    this.movementsYear = this.selectedYear;
+    this.movementsMonth = this.selectedMonthNumber;
+    this.isMovementsDrawerOpen = true;
+  }
+
+  closeMovementsDrawer(): void {
+    this.isMovementsDrawerOpen = false;
+  }
+
+  get movementsMonthLabel(): string {
+    return `${this.monthNames[this.movementsMonth - 1]} de ${this.movementsYear}`;
+  }
+
+  get canGoPreviousMovementsMonth(): boolean {
+    return true;
+  }
+
+  get canGoNextMovementsMonth(): boolean {
+    return true;
+  }
+
+  goToPreviousMovementsMonth(): void {
+    if (this.movementsMonth === 1) {
+      this.movementsMonth = 12;
+      this.movementsYear -= 1;
+    } else {
+      this.movementsMonth -= 1;
+    }
+  }
+
+  goToNextMovementsMonth(): void {
+    if (this.movementsMonth === 12) {
+      this.movementsMonth = 1;
+      this.movementsYear += 1;
+    } else {
+      this.movementsMonth += 1;
+    }
+  }
+
+  private isWithdrawalEvent(event: any): boolean {
+    return event.type === 'income' && !!event.investmentSourceEventId && event.suppressed !== true;
+  }
+
+  get movementsItems(): Array<{ day: number; type: string; label: string; complement: string; amount: number; isWithdrawal: boolean }> {
+    const items: Array<{ day: number; type: string; label: string; complement: string; amount: number; isWithdrawal: boolean }> = [];
+    for (const month of this.monthDefinitions) {
+      if (month.year !== this.movementsYear || month.monthNumber !== this.movementsMonth) {
+        continue;
+      }
+      for (const event of month.events ?? []) {
+        if (event.suppressed === true) continue;
+        const isW = this.isWithdrawalEvent(event);
+        let type: string = event.type;
+        if (isW) type = 'withdrawal';
+        if (!this.movementsAllowedTypes.includes(type)) continue;
+        if (this.movementsFilter !== 'all' && this.movementsFilter !== type) continue;
+        if (!['income','expense','investment','withdrawal'].includes(type)) continue;
+        items.push({
+          day: event.day,
+          type,
+          label: event.label || (type === 'withdrawal' ? 'Resgate de investimento' : type),
+          complement: (event.tags && event.tags.length) ? event.tags.join(', ') : '',
+          amount: this.safeNumber(event.amount),
+          isWithdrawal: isW
+        });
+      }
+    }
+    return items.sort((a, b) => b.day - a.day);
+  }
+
+  get movementsGroupedByDay(): Array<{ day: number; items: any[] }> {
+    const groups: { [key: number]: any[] } = {};
+    for (const item of this.movementsItems) {
+      if (!groups[item.day]) groups[item.day] = [];
+      groups[item.day].push(item);
+    }
+    return Object.keys(groups)
+      .map((d) => ({ day: Number(d), items: groups[Number(d)] }))
+      .sort((a, b) => b.day - a.day);
+  }
+
+  get movementsTotal(): number {
+    return Number(this.movementsItems.reduce((s, i) => s + i.amount, 0).toFixed(2));
+  }
+
+  get currentMonthWithdrawals(): Array<{ day: number; amount: number; label: string }> {
+    const summary = this.currentMonthSummary;
+    const result: Array<{ day: number; amount: number; label: string }> = [];
+    for (const month of this.monthDefinitions) {
+      if (month.year !== summary.year || month.monthNumber !== summary.monthNumber) {
+        continue;
+      }
+      for (const event of month.events ?? []) {
+        if (event.type !== 'income' || !event.investmentSourceEventId || event.suppressed === true) {
+          continue;
+        }
+        result.push({
+          day: event.day,
+          amount: this.safeNumber(event.amount),
+          label: event.label || 'Resgate de investimento'
+        });
+      }
+    }
+    return result.sort((a, b) => b.day - a.day);
   }
 
   onContributionAmountInputChange(rawValue: string): void {
