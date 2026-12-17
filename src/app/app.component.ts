@@ -3379,6 +3379,19 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     const feedbackUnpaid = isInvestment ? 'Investimento marcado como planejado.' : 'Lançamento marcado como pendente.';
     const previousEvents = [...month.events];
     const previousOverrides = [...(month.seriesOverrides ?? [])];
+    let targetDay = event.day;
+    if (paid && paidAt) {
+      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(paidAt);
+      if (dateMatch) {
+        const paidYear = parseInt(dateMatch[1], 10);
+        const paidMonth = parseInt(dateMatch[2], 10);
+        const paidDay = parseInt(dateMatch[3], 10);
+        if (paidYear === month.year && paidMonth === month.monthNumber && paidDay >= 1) {
+          const daysInMonth = new Date(month.year, month.monthNumber, 0).getDate();
+          targetDay = Math.min(paidDay, daysInMonth);
+        }
+      }
+    }
     const storedEvent = event.id
       ? month.events.find((item) => item.id === event.id)
       : month.events.find((item) => item === event || (
@@ -3402,10 +3415,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
             { seriesId, day: event.day }
           );
 
-        overrides[existingIdx] = { ...mergedOverride, paid, paidAt };
+        overrides[existingIdx] = { ...mergedOverride, day: paid ? targetDay : mergedOverride.day, paid, paidAt };
         month.seriesOverrides = overrides.filter((override, index) => override.seriesId !== seriesId || index === existingIdx);
       } else {
-        overrides.push({ seriesId, day: event.day, paid, paidAt });
+        overrides.push({ seriesId, day: paid ? targetDay : event.day, paid, paidAt });
         month.seriesOverrides = overrides;
       }
     } else {
@@ -3426,6 +3439,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
 
         return {
           ...item,
+          day: paid ? targetDay : item.day,
           paid,
           paidAt,
         };
