@@ -92,6 +92,7 @@ export class InvestmentTabComponent implements OnInit, OnDestroy {
   private seriesDefinitions: SeriesDefinition[] = [];
   private allInvestmentSources: InvestmentSource[] = [];
   private allWithdrawalGoals: InvestmentWithdrawalGoal[] = [];
+  mobileFiltersOpen = false;
   selectedYear = this.currentYear;
   selectedMonthNumber = this.today.getMonth() + 1;
   availableYears: number[] = [];

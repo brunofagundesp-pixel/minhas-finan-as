@@ -99,6 +99,7 @@ export class ConfigTabComponent implements OnInit, OnDestroy {
   pluggyAccounts: PluggyAccount[] = [];
   pluggyConnections: PluggyConnection[] = [];
   showPluggyConnectionDetails = false;
+  mobileFiltersOpen = false;
   isPluggyOwner = false;
   isConnectingPluggy = false;
   pluggyCardMappings: Record<string, string> = {};

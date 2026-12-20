@@ -943,3 +943,81 @@
   display: block;
   margin: 0.65rem auto 0;
 }
+
+.mobile-filters-toggle {
+  display: none;
+}
+
+.mobile-filters-toggle-icon {
+  display: inline-block;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+
+.mobile-filters-toggle-icon--open {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 700px) {
+  .pluggy-filters-toggle.mobile-filters-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 38px;
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .pluggy-filters {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .pluggy-filters.pluggy-filters--mobile-open {
+    display: flex;
+  }
+
+  .pluggy-filters--mobile-open label {
+    width: 100%;
+  }
+
+  .pluggy-filters--mobile-open select {
+    width: 100%;
+  }
+
+  .pluggy-ledger-toolbar {
+    display: none;
+  }
+
+  .pluggy-ledger-toolbar.pluggy-ledger-toolbar--mobile-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .pluggy-ledger-toolbar--mobile-open .pluggy-search-field,
+  .pluggy-ledger-toolbar--mobile-open .pluggy-account-filter {
+    min-width: 0;
+    flex-basis: auto;
+    width: 100%;
+  }
+
+  .pluggy-ledger-toolbar--mobile-open .pluggy-direction-filter {
+    width: 100%;
+  }
+}

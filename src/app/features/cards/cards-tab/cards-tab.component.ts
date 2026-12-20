@@ -89,6 +89,7 @@ export class CardsTabComponent implements OnInit, OnDestroy {
 
   closeInvoiceFeedback: string | null = null;
   private closeInvoiceFeedbackTimeout?: ReturnType<typeof setTimeout>;
+  mobileFiltersOpen = false;
   launchSearchTerm = '';
   launchRepeatFilter: 'all' | 'single' | 'installment' | 'fixed' = 'all';
   selectedLaunchFilterTags: string[] = [];

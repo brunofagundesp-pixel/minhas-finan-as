@@ -1625,3 +1625,92 @@
 .drawer-nav-arrow:hover { background: #f1f5f9; border-color: #b9c9e0; }
 .drawer-close-btn { width: 32px; height: 32px; border: 1px solid #d7e2f1; background: #fff; color: #3a4e69; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; cursor: pointer; }
 .drawer-close-btn:hover { background: #f1f5f9; border-color: #b9c9e0; }
+
+.mobile-filters-toggle {
+  display: none;
+}
+
+.mobile-filters-toggle-icon {
+  display: inline-block;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+
+.mobile-filters-toggle-icon--open {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 720px) {
+  .investment-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .investment-toolbar h2 {
+    font-size: 18px;
+  }
+
+  .investment-toolbar-right {
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .investment-contribute-btn,
+  .investment-withdraw-btn {
+    flex: 1 1 140px;
+  }
+
+  .investment-toolbar-filters {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .investment-toolbar-filters.investment-toolbar-filters--mobile-open {
+    display: flex;
+  }
+
+  .investment-toolbar-filters .investment-month-select {
+    width: 100%;
+    height: 38px;
+  }
+
+  .investment-toolbar-filters .investment-year-nav {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .mobile-filters-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 38px;
+    border: 1px solid #d7e2f1;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #3a4e69;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .investment-content {
+    padding: 14px 12px;
+  }
+
+  .investment-two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .investment-history-panel {
+    width: 100%;
+    max-width: 100vw;
+    padding: 16px;
+  }
+}

@@ -382,6 +382,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   mobileTopbarMenuOpen = false;
   mobileEntriesControlsOpen = false;
   mobileSimplifiedSummaryOpen = false;
+  isMobileLayout = false;
+  mobileCarouselIndex = 0;
+  private mobileCarouselRestoreLock = 0;
+  private mobileMediaQuery: MediaQueryList | null = null;
+  private mobileMediaListener: ((event: MediaQueryListEvent) => void) | null = null;
   openSimplifiedEntryMenuKey: string | null = null;
   darkMode = false;
 
@@ -419,12 +424,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     {
       icon: '📅',
       title: 'Modos de visualizacao',
-      body: 'Use os botões no topo da aba Lançamentos para alternar entre quatro modos:',
+      body: 'Use os botões no topo da aba Lançamentos para alternar entre os modos:',
       bullets: [
         'Simplificado: lista apenas os dias com movimento no mês, sem repetir a diária dia a dia',
-        '3 meses: tres colunas lado a lado, bom para acompanhamento diário',
-        '12 meses: visao anual em blocos, boa para planejamento de longo prazo',
-        'Personalizado: selecione exatamente os meses que quer comparar'
+        'Padrão: mostra tres meses lado a lado e carrega os próximos conforme você avança',
+        'Evolução: mostra a evolução de saldo dos meses do ano'
       ],
       tip: 'O botão "mês atual" leva você de volta ao mês de hoje com um clique.'
     },
@@ -463,10 +467,12 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
   ];
 
-  viewMode: 'custom' | '1month' | '3month' | '12month' | 'balance' = '3month';
+  viewMode: '1month' | '3month' | 'balance' = '3month';
   twelveMonthYear = new Date().getFullYear();
-  customStartIndex = 0;
-  customEndIndex = 2;
+  /** Quantos meses estao renderizados na faixa horizontal do desktop (3 visiveis + 3 pre-carregados). */
+  desktopRenderedCount = 6;
+  /** Indice do primeiro mes visivel na faixa do desktop, relativo ao inicio renderizado. */
+  desktopVisibleOffset = 0;
   isFabMenuOpen = false;
 
   isLaunchFormOpen = false;
@@ -515,6 +521,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   investmentWithdrawalDate = '';
 
   @ViewChild('cardsTab', { static: false }) cardsTab?: CardsTabComponent;
+  @ViewChild('ledgerGrid', { static: false }) ledgerGrid?: ElementRef<HTMLElement>;
 
   readonly recurrenceKindOptions: Array<{ value: RecurrenceKind; label: string }> = [
     { value: 'single', label: 'Unica' },
@@ -694,6 +701,20 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.mobileMediaQuery = window.matchMedia('(max-width: 720px)');
+    this.isMobileLayout = this.mobileMediaQuery.matches;
+    this.mobileMediaListener = (event: MediaQueryListEvent) => {
+      this.isMobileLayout = event.matches;
+      if (event.matches) {
+        this.syncMobileCarouselSelection(false);
+      }
+      this.cdr.detectChanges();
+    };
+    this.mobileMediaQuery.addEventListener('change', this.mobileMediaListener);
+    if (this.isMobileLayout) {
+      setTimeout(() => this.syncMobileCarouselSelection(false), 0);
+    }
+
     // Mantém a tela de detalhes do dia sincronizada com a URL (rota real em
     // vez de modal). O RouteReuseStrategy reutiliza esta mesma instância entre
     // /lancamentos e /lancamentos/:monthKey/:day, então basta reagir aos eventos
@@ -827,6 +848,9 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.mobileMediaQuery && this.mobileMediaListener) {
+      this.mobileMediaQuery.removeEventListener('change', this.mobileMediaListener);
+    }
     if (this.escapeListener) {
       document.removeEventListener('keydown', this.escapeListener);
       this.escapeListener = null;
@@ -1565,23 +1589,57 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     return '';
   }
 
+  get entriesMonths(): MonthSummary[] {
+    if (this.isMobileLayout) {
+      return this.monthSummaries;
+    }
+    return this.launchMonths;
+  }
+
+  get mobileEntriesProgressLabel(): string {
+    const total = this.entriesMonths.length;
+    if (!total) {
+      return '0 de 0 meses';
+    }
+    const current = Math.min(Math.max(this.mobileCarouselIndex, 0), total - 1);
+    return `${current + 1} de ${total} meses`;
+  }
+
   get launchMonths(): MonthSummary[] {
     if (this.viewMode === 'balance') {
       return this.monthSummaries.filter((month) => month.year === this.twelveMonthYear);
     }
-    if (this.viewMode === '12month') {
-      return this.monthSummaries.filter((month) => month.year === this.twelveMonthYear);
-    }
-    if (this.viewMode === 'custom') {
-      return this.monthSummaries.slice(this.customStartIndex, this.customEndIndex + 1);
-    }
     if (this.viewMode === '1month') {
       return this.monthSummaries.slice(this.windowStartIndex, this.windowStartIndex + 1);
     }
-    return this.visibleMonths;
+    const total = this.monthSummaries.length;
+    const start = Math.min(Math.max(this.windowStartIndex, 0), Math.max(total - 1, 0));
+    const count = Math.min(Math.max(this.desktopRenderedCount, this.windowSize), Math.max(total - start, 0));
+    return this.monthSummaries.slice(start, start + count);
+  }
+
+  /** Meses visiveis na faixa do desktop (3 por vez). */
+  get desktopVisibleMonths(): MonthSummary[] {
+    const start = this.windowStartIndex + this.desktopVisibleOffset;
+    return this.monthSummaries.slice(start, start + this.windowSize);
+  }
+
+  get desktopStreamProgressLabel(): string {
+    const total = this.monthSummaries.length;
+    if (!total) {
+      return '0 de 0 meses';
+    }
+    const first = Math.min(Math.max(this.windowStartIndex + this.desktopVisibleOffset, 0), total - 1);
+    const last = Math.min(first + this.windowSize, total);
+    return `${first + 1} – ${last} de ${total} meses`;
   }
 
   get entriesTitle(): string {
+    if (this.isMobileLayout) {
+      const months = this.entriesMonths;
+      const month = months[Math.min(Math.max(this.mobileCarouselIndex, 0), Math.max(months.length - 1, 0))];
+      return month ? `${month.title} de ${month.year}` : 'Lançamentos';
+    }
     if (this.viewMode === 'balance') {
       return `Evolucao de saldo de ${this.twelveMonthYear}`;
     }
@@ -1589,20 +1647,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       const month = this.launchMonths[0];
       return month ? `${month.title} de ${month.year}` : 'Lancamentos';
     }
-    if (this.viewMode === '12month') {
-      return `Lançamentos de ${this.twelveMonthYear}`;
-    }
-    if (this.viewMode === 'custom') {
-      const months = this.launchMonths;
-      if (!months.length) return 'Período personalizado';
-      if (months.length === 1) return `${months[0].title} de ${months[0].year}`;
-      const first = months[0];
-      const last = months[months.length - 1];
-      return first.year === last.year
-        ? `${first.title} a ${last.title} · ${first.year}`
-        : `${first.title}/${first.year} a ${last.title}/${last.year}`;
-    }
-    const months = this.visibleMonths;
+    const months = this.desktopVisibleMonths;
     if (!months.length) return 'Lancamentos';
     const first = months[0];
     const last = months[months.length - 1];
@@ -1612,15 +1657,23 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   get canGoPrevious(): boolean {
-    if (this.viewMode === '12month' || this.viewMode === 'balance') {
+    if (this.isMobileLayout) {
+      return this.mobileCarouselIndex > 0;
+    }
+    if (this.viewMode === 'balance') {
       return this.monthSummaries.length > 0;
     }
-
-    return this.windowStartIndex > 0;
+    if (this.viewMode === '1month') {
+      return this.windowStartIndex > 0;
+    }
+    return this.windowStartIndex + this.desktopVisibleOffset > 0;
   }
 
   get canGoNext(): boolean {
-    return this.viewMode !== 'custom' && this.monthSummaries.length > 0;
+    if (this.isMobileLayout) {
+      return this.mobileCarouselIndex < this.entriesMonths.length - 1;
+    }
+    return this.monthSummaries.length > 0;
   }
 
   get singleMonthProgressLabel(): string {
@@ -3093,6 +3146,10 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   setActiveTab(tab: AppTab): void {
     this.activeTab = tab;
     this.mobileTopbarMenuOpen = false;
+    if (tab === 'entries' && this.isMobileLayout) {
+      this.mobileCarouselIndex = Math.min(Math.max(this.windowStartIndex, 0), Math.max(this.monthSummaries.length - 1, 0));
+      setTimeout(() => this.scrollMobileCarouselToIndex(this.mobileCarouselIndex, false), 30);
+    }
     if (tab !== 'entries' && this.activeDayDetails) {
       this.activeDayDetails = null;
       this.router.navigate(['/lancamentos'], { replaceUrl: true });
@@ -3808,22 +3865,33 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.deleteEvent(monthKey, event.id, scope);
   }
 
-  setViewMode(mode: 'custom' | '1month' | '3month' | '12month' | 'balance'): void {
+  setViewMode(mode: '1month' | '3month' | 'balance'): void {
     this.viewMode = mode;
     this.mobileEntriesControlsOpen = false;
     this.mobileSimplifiedSummaryOpen = false;
 
-    if (mode === '12month' || mode === 'balance') {
-      const anchor = mode === 'balance'
-        ? this.monthSummaries.find((month) => month.year === this.twelveMonthYear) ?? this.visibleMonths[0] ?? this.monthSummaries[0]
-        : this.visibleMonths[0] ?? this.monthSummaries[0];
+    if (mode === 'balance') {
+      const anchor = this.monthSummaries.find((month) => month.year === this.twelveMonthYear)
+        ?? this.desktopVisibleMonths[0]
+        ?? this.monthSummaries[0];
       this.twelveMonthYear = anchor?.year ?? new Date().getFullYear();
       this.ensureYearMonths(this.twelveMonthYear);
       return;
     }
 
-    if (mode === '3month') {
-      this.syncWindowToCurrentMonth();
+    if (mode === '1month') {
+      this.windowStartIndex = Math.min(
+        this.windowStartIndex + this.desktopVisibleOffset,
+        Math.max(this.monthSummaries.length - 1, 0)
+      );
+      this.desktopVisibleOffset = 0;
+      this.desktopRenderedCount = this.windowSize * 2;
+      return;
+    }
+
+    this.syncWindowToCurrentMonth();
+    if (!this.isMobileLayout) {
+      setTimeout(() => this.scrollDesktopStreamToOffset(0, false), 40);
     }
   }
 
@@ -3966,8 +4034,42 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   closeDayDetails(): void {
+    const monthKey = this.activeDayDetails?.month.key;
     this.activeDayDetails = null;
+    if (this.isMobileLayout && monthKey) {
+      const index = this.monthSummaries.findIndex((month) => month.key === monthKey);
+      if (index >= 0) {
+        this.mobileCarouselIndex = index;
+        this.windowStartIndex = index;
+      }
+    }
     this.router.navigate(['/lancamentos']);
+    this.restoreCarouselAfterDayDetails();
+  }
+
+  /**
+   * A tela do dia substitui a lista de meses no DOM. Ao voltar, a grade e
+   * recriada com scroll zerado; restauramos o mes selecionado.
+   */
+  private restoreCarouselAfterDayDetails(): void {
+    if (this.isMobileLayout) {
+      const total = this.entriesMonths.length;
+      if (!total) {
+        return;
+      }
+      const index = Math.min(Math.max(this.mobileCarouselIndex, 0), total - 1);
+      this.mobileCarouselRestoreLock = Date.now() + 900;
+      setTimeout(() => this.scrollMobileCarouselToIndex(index, false), 60);
+      setTimeout(() => this.scrollMobileCarouselToIndex(index, false), 300);
+      return;
+    }
+    if (this.viewMode !== '3month') {
+      return;
+    }
+    const offset = this.desktopVisibleOffset;
+    this.mobileCarouselRestoreLock = Date.now() + 900;
+    setTimeout(() => this.scrollDesktopStreamToOffset(offset, false), 60);
+    setTimeout(() => this.scrollDesktopStreamToOffset(offset, false), 300);
   }
 
   private syncDayDetailsFromUrl(): void {
@@ -3989,7 +4091,11 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.activeDayDetails = { month, day: projection };
       this.activeTab = 'entries';
     } else {
+      const hadDayDetails = !!this.activeDayDetails;
       this.activeDayDetails = null;
+      if (hadDayDetails) {
+        this.restoreCarouselAfterDayDetails();
+      }
     }
   }
 
@@ -4038,13 +4144,14 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       return;
     }
 
-    if (this.viewMode === 'custom') {
-      this.customStartIndex = currentMonthIndex;
-      this.customEndIndex = currentMonthIndex;
+    if (this.isMobileLayout) {
+      this.mobileCarouselIndex = currentMonthIndex;
+      this.windowStartIndex = currentMonthIndex;
+      this.scrollMobileCarouselToIndex(currentMonthIndex, true);
       return;
     }
 
-    if (this.viewMode === '12month' || this.viewMode === 'balance') {
+    if (this.viewMode === 'balance') {
       this.twelveMonthYear = today.getFullYear();
       this.ensureYearMonths(this.twelveMonthYear);
       return;
@@ -4056,6 +4163,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
 
     this.syncWindowToCurrentMonth();
+    setTimeout(() => this.scrollDesktopStreamToOffset(0, false), 40);
   }
 
   isCurrentMonth(month: MonthSummary): boolean {
@@ -4100,34 +4208,29 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     return day === new Date().getDate();
   }
 
-  onCustomStartChange(index: number): void {
-    this.customStartIndex = +index;
-    if (this.customEndIndex < this.customStartIndex) {
-      this.customEndIndex = this.customStartIndex;
-    }
-  }
-
-  onCustomEndChange(index: number): void {
-    this.customEndIndex = Math.max(+index, this.customStartIndex);
-  }
-
   goToPreviousWindow(): void {
     if (!this.canGoPrevious) {
       return;
     }
 
-    if (this.viewMode === '1month') {
-      this.mobileSimplifiedSummaryOpen = false;
+    if (this.isMobileLayout) {
+      this.moveMobileCarousel(-1);
+      return;
     }
 
-    if (this.viewMode === '12month' || this.viewMode === 'balance') {
+    if (this.viewMode === '1month') {
+      this.mobileSimplifiedSummaryOpen = false;
+      this.windowStartIndex = Math.max(0, this.windowStartIndex - 1);
+      return;
+    }
+
+    if (this.viewMode === 'balance') {
       this.twelveMonthYear -= 1;
       this.ensureYearMonths(this.twelveMonthYear);
       return;
     }
 
-    const step = this.viewMode === '1month' ? 1 : this.windowSize;
-    this.windowStartIndex = Math.max(0, this.windowStartIndex - step);
+    this.moveDesktopStream(-1);
   }
 
   goToNextWindow(): void {
@@ -4135,24 +4238,105 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       return;
     }
 
-    if (this.viewMode === '1month') {
-      this.mobileSimplifiedSummaryOpen = false;
+    if (this.isMobileLayout) {
+      this.moveMobileCarousel(1);
+      return;
     }
 
-    if (this.viewMode === '12month' || this.viewMode === 'balance') {
+    if (this.viewMode === '1month') {
+      this.mobileSimplifiedSummaryOpen = false;
+      const requiredEnd = this.windowStartIndex + 2;
+      if (requiredEnd > this.monthSummaries.length) {
+        this.ensureFutureMonths(requiredEnd - this.monthSummaries.length);
+      }
+      this.windowStartIndex += 1;
+      return;
+    }
+
+    if (this.viewMode === 'balance') {
       this.twelveMonthYear += 1;
       this.ensureYearMonths(this.twelveMonthYear);
       return;
     }
 
-    const step = this.viewMode === '1month' ? 1 : this.windowSize;
-    const visibleCount = this.viewMode === '1month' ? 1 : this.windowSize;
-    const requiredEnd = this.windowStartIndex + visibleCount + step;
-    if (requiredEnd > this.monthSummaries.length) {
-      this.ensureFutureMonths(requiredEnd - this.monthSummaries.length);
+    this.moveDesktopStream(1);
+  }
+
+  /** Navega a faixa horizontal do desktop um mes por vez, carregando mais meses conforme avanca. */
+  private moveDesktopStream(delta: number): void {
+    const total = this.monthSummaries.length;
+    if (!total) {
+      return;
     }
 
-    this.windowStartIndex += step;
+    if (delta > 0) {
+      const nextOffset = this.desktopVisibleOffset + 1;
+      this.appendDesktopMonthsIfNeeded(nextOffset);
+      const rendered = Math.min(this.desktopRenderedCount, Math.max(this.monthSummaries.length - this.windowStartIndex, 0));
+      if (nextOffset + this.windowSize > rendered) {
+        return;
+      }
+      this.desktopVisibleOffset = nextOffset;
+      setTimeout(() => this.scrollDesktopStreamToOffset(nextOffset, true), 30);
+      return;
+    }
+
+    if (this.desktopVisibleOffset > 0) {
+      const nextOffset = this.desktopVisibleOffset - 1;
+      this.desktopVisibleOffset = nextOffset;
+      setTimeout(() => this.scrollDesktopStreamToOffset(nextOffset, true), 30);
+      return;
+    }
+
+    if (this.windowStartIndex <= 0) {
+      return;
+    }
+
+    const newStart = Math.max(0, this.windowStartIndex - this.windowSize);
+    const added = this.windowStartIndex - newStart;
+    this.windowStartIndex = newStart;
+    this.desktopRenderedCount = Math.min(
+      this.desktopRenderedCount + added,
+      Math.max(this.monthSummaries.length - newStart, 0)
+    );
+    this.desktopVisibleOffset = Math.max(added - 1, 0);
+    const targetOffset = this.desktopVisibleOffset;
+    setTimeout(() => this.scrollDesktopStreamToOffset(targetOffset, true), 30);
+  }
+
+  /**
+   * Renderiza os proximos meses quando o ultimo mes carregado vira o terceiro
+   * visivel na faixa do desktop. No fim dos meses carregados, cria os futuros.
+   */
+  private appendDesktopMonthsIfNeeded(firstVisible: number): void {
+    const total = this.monthSummaries.length;
+    if (!total) {
+      return;
+    }
+    const count = Math.min(this.desktopRenderedCount, Math.max(total - this.windowStartIndex, 0));
+    if (firstVisible + this.windowSize < count) {
+      return;
+    }
+    const available = total - (this.windowStartIndex + count);
+    if (available > 0) {
+      this.desktopRenderedCount = count + Math.min(this.windowSize, available);
+      return;
+    }
+    this.ensureFutureMonths(this.windowSize);
+    if (this.monthSummaries.length > total) {
+      this.desktopRenderedCount = count + (this.monthSummaries.length - total);
+    }
+  }
+
+  private scrollDesktopStreamToOffset(offset: number, smooth: boolean): void {
+    const el = this.ledgerGrid?.nativeElement;
+    if (!el || !el.children.length) {
+      return;
+    }
+    const safeOffset = Math.min(Math.max(offset, 0), el.children.length - 1);
+    const child = el.children[safeOffset] as HTMLElement;
+    const delta = child.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    el.scrollTo({ left: el.scrollLeft + delta, behavior: smooth ? 'smooth' : 'auto' });
   }
 
   openLaunchForm(): void {
@@ -5771,8 +5955,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
           }
 
           this.windowStartIndex = 0;
-          this.customStartIndex = 0;
-          this.customEndIndex = 0;
+          this.desktopRenderedCount = this.windowSize * 2;
+          this.desktopVisibleOffset = 0;
           this.syncTagCatalogWithEvents();
           this.isLoading = false;
           return;
@@ -5807,10 +5991,106 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.syncWindowToCurrentMonth();
     }
 
+    if (this.isMobileLayout) {
+      this.mobileCarouselIndex = Math.min(Math.max(this.windowStartIndex, 0), Math.max(this.monthSummaries.length - 1, 0));
+      setTimeout(() => this.scrollMobileCarouselToIndex(this.mobileCarouselIndex, false), 60);
+    }
+
     this.syncTagCatalogWithEvents();
     this.dailyAutoSkip.catchUpOntem();
     this.syncDayDetailsFromUrl();
     this.isLoading = false;
+  }
+
+  onLedgerScroll(event: Event): void {
+    if (Date.now() < this.mobileCarouselRestoreLock) {
+      return;
+    }
+    const el = event.target as HTMLElement | null;
+    if (!el || !el.children.length) {
+      return;
+    }
+    if (this.isMobileLayout) {
+      const total = this.entriesMonths.length;
+      if (!total) {
+        return;
+      }
+      const containerLeft = el.getBoundingClientRect().left;
+      let closest = this.mobileCarouselIndex;
+      let minDiff = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < el.children.length; i += 1) {
+        const child = el.children[i] as HTMLElement;
+        const diff = Math.abs(child.getBoundingClientRect().left - containerLeft);
+        if (diff < minDiff) {
+          minDiff = diff;
+          closest = i;
+        }
+      }
+      const safeIndex = Math.min(Math.max(closest, 0), total - 1);
+      if (safeIndex !== this.mobileCarouselIndex) {
+        this.mobileCarouselIndex = safeIndex;
+        this.windowStartIndex = Math.min(safeIndex, Math.max(this.monthSummaries.length - 1, 0));
+        this.mobileSimplifiedSummaryOpen = false;
+      }
+      return;
+    }
+
+    if (this.viewMode !== '3month') {
+      return;
+    }
+
+    const containerLeft = el.getBoundingClientRect().left;
+    let closest = this.desktopVisibleOffset;
+    let minDiff = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < el.children.length; i += 1) {
+      const child = el.children[i] as HTMLElement;
+      const diff = Math.abs(child.getBoundingClientRect().left - containerLeft);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closest = i;
+      }
+    }
+    const safeOffset = Math.min(Math.max(closest, 0), el.children.length - 1);
+    if (safeOffset !== this.desktopVisibleOffset) {
+      this.desktopVisibleOffset = safeOffset;
+    }
+    this.appendDesktopMonthsIfNeeded(safeOffset);
+  }
+
+  private moveMobileCarousel(delta: number): void {
+    const total = this.entriesMonths.length;
+    if (!total) {
+      return;
+    }
+    const next = Math.min(Math.max(this.mobileCarouselIndex + delta, 0), total - 1);
+    if (next === this.mobileCarouselIndex) {
+      return;
+    }
+    this.mobileCarouselIndex = next;
+    this.windowStartIndex = next;
+    this.mobileSimplifiedSummaryOpen = false;
+    this.scrollMobileCarouselToIndex(next, true);
+  }
+
+  private scrollMobileCarouselToIndex(index: number, smooth: boolean): void {
+    const el = this.ledgerGrid?.nativeElement;
+    if (!el || !el.children.length) {
+      return;
+    }
+    const safeIndex = Math.min(Math.max(index, 0), el.children.length - 1);
+    const child = el.children[safeIndex] as HTMLElement;
+    const delta = child.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    el.scrollTo({ left: el.scrollLeft + delta, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  private syncMobileCarouselSelection(smooth = false): void {
+    const total = this.entriesMonths.length;
+    if (!total) {
+      return;
+    }
+    const index = Math.min(Math.max(this.mobileCarouselIndex, 0), total - 1);
+    this.mobileCarouselIndex = index;
+    setTimeout(() => this.scrollMobileCarouselToIndex(index, smooth), 40);
   }
 
   private parseMonthKey(key: string): { year: number; month: number } | null {
@@ -6243,8 +6523,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     // para que os meses seguintes apareçam imediatamente.
     const safeIndex = currentIndex >= 0 ? currentIndex : 0;
     this.windowStartIndex = safeIndex;
-    this.customStartIndex = safeIndex;
-    this.customEndIndex = Math.min(safeIndex + this.windowSize - 1, Math.max(this.monthDefinitions.length - 1, 0));
+    this.desktopRenderedCount = this.windowSize * 2;
+    this.desktopVisibleOffset = 0;
 
     const missingFutureMonths = this.windowSize - (this.monthDefinitions.length - safeIndex);
     if (missingFutureMonths > 0) {

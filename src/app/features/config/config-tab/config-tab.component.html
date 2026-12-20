@@ -41,7 +41,16 @@
           <small [class.pluggy-connection-status--success]="['SUCCESS', 'UPDATED'].includes(connection.status.toUpperCase())">{{ connection.status }}</small>
         </div>
       </div>
-      <div class="pluggy-filters">
+      <button
+        type="button"
+        class="mobile-filters-toggle pluggy-filters-toggle"
+        (click)="mobileFiltersOpen = !mobileFiltersOpen"
+        [attr.aria-expanded]="mobileFiltersOpen"
+      >
+        <span>{{ mobileFiltersOpen ? 'Ocultar filtros' : 'Filtros' }}</span>
+        <span class="mobile-filters-toggle-icon" [class.mobile-filters-toggle-icon--open]="mobileFiltersOpen" aria-hidden="true">▾</span>
+      </button>
+      <div class="pluggy-filters" [class.pluggy-filters--mobile-open]="mobileFiltersOpen">
         <label>
           <span>Período</span>
           <select [(ngModel)]="pluggyPeriod" (ngModelChange)="onPluggyPeriodChanged()" name="pluggyPeriod" [disabled]="isLoadingPluggy || isImportingPluggy">
@@ -67,7 +76,7 @@
           </div>
         </div>
       </div>
-      <div class="pluggy-ledger-toolbar">
+      <div class="pluggy-ledger-toolbar" [class.pluggy-ledger-toolbar--mobile-open]="mobileFiltersOpen">
         <label class="pluggy-search-field">
           <span aria-hidden="true">⌕</span>
           <input type="search" [(ngModel)]="pluggySearchTerm" placeholder="Buscar transação..." aria-label="Buscar transação" />

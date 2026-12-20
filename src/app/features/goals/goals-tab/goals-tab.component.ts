@@ -61,6 +61,7 @@ export class GoalsTabComponent implements OnInit, OnDestroy {
     'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
   ];
 
+  mobileFiltersOpen = false;
   isLoading = true;
   saving = false;
   errorMessage: string | null = null;

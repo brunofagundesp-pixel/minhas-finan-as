@@ -138,19 +138,10 @@
         </button>
         <div class="teb-period-label">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <ng-container *ngIf="viewMode === '1month'">{{ singleMonthProgressLabel }}</ng-container>
-          <ng-container *ngIf="viewMode === '3month'">{{ windowStartIndex + 1 }} – {{ windowStartIndex + visibleMonths.length }} de {{ monthSummaries.length }} meses</ng-container>
-          <ng-container *ngIf="viewMode === '12month'">12 meses · {{ twelveMonthWindowLabel }}</ng-container>
-          <ng-container *ngIf="viewMode === 'balance'">{{ twelveMonthWindowLabel }}</ng-container>
-          <ng-container *ngIf="viewMode === 'custom'">
-            <select [ngModel]="customStartIndex" (ngModelChange)="onCustomStartChange($event)" aria-label="Mês inicial" class="teb-custom-select">
-              <option *ngFor="let m of monthSummaries; let i = index" [ngValue]="i">{{ m.title }} {{ m.year }}</option>
-            </select>
-            <span>até</span>
-            <select [ngModel]="customEndIndex" (ngModelChange)="onCustomEndChange($event)" aria-label="Mês final" class="teb-custom-select">
-              <option *ngFor="let m of monthSummaries; let i = index" [ngValue]="i" [disabled]="i < customStartIndex">{{ m.title }} {{ m.year }}</option>
-            </select>
-          </ng-container>
+          <ng-container *ngIf="isMobileLayout">{{ mobileEntriesProgressLabel }}</ng-container>
+          <ng-container *ngIf="!isMobileLayout && viewMode === '1month'">{{ singleMonthProgressLabel }}</ng-container>
+          <ng-container *ngIf="!isMobileLayout && viewMode === '3month'">{{ desktopStreamProgressLabel }}</ng-container>
+          <ng-container *ngIf="!isMobileLayout && viewMode === 'balance'">{{ twelveMonthWindowLabel }}</ng-container>
         </div>
         <button class="teb-nav-arrow" type="button" (click)="goToNextWindow()" [disabled]="!canGoNext" aria-label="Próximo período">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
@@ -167,10 +158,8 @@
           aria-label="Modo de visualização"
         >
           <option value="1month">Simplificado</option>
-          <option value="3month">3 meses</option>
-          <option value="12month">12 meses</option>
+          <option value="3month">Padrão</option>
           <option value="balance">Evolução</option>
-          <option value="custom">Personalizado</option>
         </select>
         <span class="teb-select-chevron" aria-hidden="true">▾</span>
       </div>
@@ -267,9 +256,10 @@
         type="button"
         (click)="toggleMobileEntriesControls()"
         [attr.aria-expanded]="mobileEntriesControlsOpen"
-        aria-label="Abrir filtros e período"
+        aria-label="Abrir filtros"
       >
-        {{ mobileEntriesControlsOpen ? 'ocultar' : 'filtros e período' }}
+        <span>{{ mobileEntriesControlsOpen ? 'Ocultar filtros' : 'Filtros' }}</span>
+        <span class="mobile-filters-toggle-icon" [class.mobile-filters-toggle-icon--open]="mobileEntriesControlsOpen" aria-hidden="true">▾</span>
       </button>
     </div>
   </header>
@@ -291,13 +281,12 @@
       <p>{{ entriesFeedback }}</p>
     </div>
 
-    <section class="ledger-grid" [class.ledger-grid--multi]="viewMode === '12month' || (viewMode === 'custom' && launchMonths.length > 3)" [class.ledger-grid--twelve-month]="viewMode === '12month'" [class.ledger-grid--single]="viewMode === '1month'" [class.ledger-grid--balance]="viewMode === 'balance'">
-      <article class="panel ledger-card" *ngFor="let month of launchMonths; trackBy: trackMonthBy" [class.ledger-card--current]="isCurrentMonth(month)" [class.ledger-card--single]="viewMode === '1month'" [class.ledger-card--balance]="viewMode === 'balance'">
+    <section class="ledger-grid" #ledgerGrid [class.ledger-grid--mobile-carousel]="isMobileLayout" [class.ledger-grid--stream]="!isMobileLayout && viewMode === '3month'" [class.ledger-grid--single]="viewMode === '1month'" [class.ledger-grid--balance]="viewMode === 'balance'" (scroll)="onLedgerScroll($event)">
+      <article class="panel ledger-card" *ngFor="let month of entriesMonths; trackBy: trackMonthBy" [class.ledger-card--single]="viewMode === '1month'" [class.ledger-card--balance]="viewMode === 'balance'">
         <div class="ledger-header" [class.ledger-header--simplified]="viewMode === '1month'">
           <div class="ledger-header-main">
             <p class="eyebrow">
               {{ month.title }} {{ month.year }}
-              <span *ngIf="isCurrentMonth(month)" class="current-chip">mês atual</span>
               <span *ngIf="isFutureMonth(month)" class="future-chip">futuro</span>
               <span *ngIf="isPastMonth(month)" class="past-chip">passado</span>
             </p>
@@ -605,6 +594,12 @@
           <div
             class="ledger-row"
             *ngFor="let day of filteredProjection; trackBy: trackDayBy"
+            role="button"
+            tabindex="0"
+            [attr.aria-label]="'Ver lançamentos do dia ' + day.day + ' de ' + month.title + ' de ' + month.year"
+            (click)="openDayDetails(month, day)"
+            (keydown.enter)="openDayDetails(month, day)"
+            (keydown.space)="$event.preventDefault(); openDayDetails(month, day)"
             [class.ledger-row--warning]="day.status === 'warning'"
             [class.ledger-row--negative]="day.status === 'negative'"
             [class.ledger-row--today]="isCurrentDay(month, day.day)"
@@ -613,22 +608,6 @@
             <span class="ledger-day-wrap">
               <span class="ledger-day" [class.ledger-day--today]="isCurrentDay(month, day.day)">{{ day.day }}</span>
 
-              <button
-                *ngIf="getDayDetailCount(day) > 0"
-                type="button"
-                class="day-notes-mobile-trigger"
-                (click)="openDayDetails(month, day)"
-                [attr.aria-label]="'Ver ' + getDayDetailCount(day) + ' itens do dia ' + day.day + ' de ' + month.title + ' de ' + month.year"
-              >
-                <span class="ledger-note-count" [class.ledger-note-count--paid]="isDayFullyPaid(day)">
-                  <ng-container *ngIf="isDayFullyPaid(day) && day.cardInvoiceForecasts.length === 0; else mobileCountValue">
-                    <svg class="ledger-note-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M5 13l4 4L19 7" />
-                    </svg>
-                  </ng-container>
-                  <ng-template #mobileCountValue>{{ getDayDetailCount(day) }}</ng-template>
-                </span>
-              </button>
             </span>
             <span class="ledger-income"><span [class.value-empty]="!day.income">{{ formatCurrency(day.income) }}</span></span>
             <span class="ledger-expense"><span [class.value-empty]="!day.otherExpense">{{ formatCurrency(day.otherExpense) }}</span></span>
@@ -647,31 +626,20 @@
           <div
             class="ledger-row ledger-row--balance-only"
             *ngFor="let day of filteredProjection; trackBy: trackDayBy"
+            role="button"
+            tabindex="0"
+            (click)="openDayDetails(month, day)"
+            (keydown.enter)="openDayDetails(month, day)"
+            (keydown.space)="$event.preventDefault(); openDayDetails(month, day)"
             [class.ledger-row--warning]="day.status === 'warning'"
             [class.ledger-row--negative]="day.status === 'negative'"
             [class.ledger-row--today]="isCurrentDay(month, day.day)"
             [class.ledger-row--with-notes]="getDayDetailCount(day) > 0"
-            [attr.aria-label]="'Dia ' + day.day + ': ' + formatCurrency(day.closingBalance)"
+            [attr.aria-label]="'Ver lançamentos do dia ' + day.day + ' de ' + month.title + ' de ' + month.year + ': ' + formatCurrency(day.closingBalance)"
           >
             <span class="ledger-balance-day-wrap">
               <span class="ledger-day" [class.ledger-day--today]="isCurrentDay(month, day.day)">{{ day.day }}</span>
 
-              <button
-                *ngIf="getDayDetailCount(day) > 0"
-                type="button"
-                class="balance-day-notes-trigger"
-                (click)="openDayDetails(month, day)"
-                [attr.aria-label]="'Ver ' + getDayDetailCount(day) + ' itens do dia ' + day.day + ' de ' + month.title + ' de ' + month.year"
-              >
-                <span class="ledger-note-count" [class.ledger-note-count--paid]="isDayFullyPaid(day)">
-                  <ng-container *ngIf="isDayFullyPaid(day) && day.cardInvoiceForecasts.length === 0; else balanceCountValue">
-                    <svg class="ledger-note-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M5 13l4 4L19 7" />
-                    </svg>
-                  </ng-container>
-                  <ng-template #balanceCountValue>{{ getDayDetailCount(day) }}</ng-template>
-                </span>
-              </button>
             </span>
             <span class="ledger-balance" [ngClass]="getBalanceClass(day.closingBalance)">{{ formatCurrency(day.closingBalance) }}</span>
           </div>
