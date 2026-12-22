@@ -70,7 +70,7 @@
             </button>
           </label>
           <div class="pluggy-range-popover" *ngIf="showPluggyDateRangePicker">
-            <label><span>In�cio</span><input type="date" [(ngModel)]="pluggyCustomDateFrom" name="pluggyDateFrom" /></label>
+            <label><span>Início</span><input type="date" [(ngModel)]="pluggyCustomDateFrom" name="pluggyDateFrom" /></label>
             <label><span>Fim</span><input type="date" [(ngModel)]="pluggyCustomDateTo" name="pluggyDateTo" /></label>
             <button type="button" class="btn-primary" (click)="applyPluggyDateRange()">Aplicar intervalo</button>
           </div>
@@ -330,6 +330,25 @@
       <button type="button" class="btn-danger" (click)="confirmDelete()" [disabled]="pd.isProcessing">
         {{ pd.isProcessing ? 'Excluindo…' : 'Excluir tag' }}
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de confirmação de importação como diárias -->
+<div class="series-action-modal" *ngIf="pendingPluggyImport as pending" role="dialog" aria-modal="true" aria-label="Importar movimentações como diárias">
+  <div class="launch-backdrop" (click)="cancelPluggyImport()"></div>
+
+  <div class="series-action-card panel">
+    <span class="series-action-badge series-action-badge--info">MeuPluggy</span>
+    <h3>Registrar como diárias?</h3>
+    <p>
+      Entre as movimentações selecionadas, há {{ pending.dailyCount }} {{ pending.dailyCount === 1 ? 'despesa debitada' : 'despesas debitadas' }} em conta.
+      As diárias entram na métrica de gastos diários e nas metas.
+    </p>
+    <div class="series-action-buttons">
+      <button type="button" class="btn-light" (click)="cancelPluggyImport()">Cancelar</button>
+      <button type="button" class="btn-light" (click)="confirmPluggyImport(false)">Importar como despesas comuns</button>
+      <button type="button" class="btn-primary" (click)="confirmPluggyImport(true)">Importar como diárias</button>
     </div>
   </div>
 </div>

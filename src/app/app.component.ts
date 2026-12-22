@@ -254,10 +254,26 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   dataError = '';
 
   isDashboardMovementsDrawerOpen = false;
+  isLedgerDrilldownDrawerOpen = false;
+  ledgerDrilldownMode: 'income' | 'expense' | 'investment' | 'card' | null = null;
+  ledgerDrilldownExpenseTab: 'expense' | 'daily' = 'expense';
+  private ledgerDrilldownMonthKey = '';
   dashboardMovementsMode: 'performance' | 'cost' | 'daily' | 'savings' = 'performance';
-  dashboardMovementsFilter: 'income' | 'expense' = 'expense';
+  dashboardMovementsFilter: 'income' | 'expense' | 'card' | 'investment' | 'daily' = 'expense';
   private _dashboardMovementsCacheKey = '';
   private _dashboardMovementsCache: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+  private _dashboardMovementsGroupedKey = '';
+  private _dashboardMovementsGroupedCache: Array<{ day: number; items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> }> = [];
+  private _dashboardMovementsTotalKey = '';
+  private _dashboardMovementsTotalCache = 0;
+  private _ledgerDrilldownItemsKey = '';
+  private _ledgerDrilldownItemsCache: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+  private _ledgerDrilldownGroupedKey = '';
+  private _ledgerDrilldownGroupedCache: Array<{ day: number; items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> }> = [];
+  private _ledgerDrilldownCardItemsKey = '';
+  private _ledgerDrilldownCardItemsCache: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+  private _ledgerDrilldownTotalKey = '';
+  private _ledgerDrilldownTotalCache = 0;
   isSavingLaunch = false;
 
   /** Data alvo (YYYY-MM-DD) consultada no card de previsão de saldo. */
@@ -616,6 +632,12 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   private escapeListener: ((event: KeyboardEvent) => void) | null = null;
   private summariesCache: MonthSummary[] | null = null;
   private summariesCacheSignature = '';
+  // A assinatura dos dados de entrada e cara (percorre todos os meses, eventos,
+  // series e lancamentos) e o getter monthSummaries e consultado dezenas de vezes
+  // por ciclo de change detection. Durante um ciclo, calculamos a assinatura uma
+  // unica vez; fora do ciclo (handlers, servicos) ela e sempre recalculada.
+  private summariesSignatureCheckActive = false;
+  private summariesSignatureCheckCache: string | null = null;
   private investmentWithdrawnCache: Map<string, number> | null = null;
   private investmentWithdrawnCacheSignature = '';
 
@@ -843,8 +865,15 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.dailyAutoSkip.start(() => this.monthDefinitions);
   }
 
+  ngDoCheck(): void {
+    this.summariesSignatureCheckActive = true;
+    this.summariesSignatureCheckCache = null;
+  }
+
   ngAfterViewChecked(): void {
     this.syncMonthCharts();
+    this.summariesSignatureCheckActive = false;
+    this.summariesSignatureCheckCache = null;
   }
 
   ngOnDestroy(): void {
@@ -932,13 +961,23 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   get monthSummaries(): MonthSummary[] {
-    const signature = this.computeSummariesSignature();
+    const signature = this.getSummariesSignature();
     if (this.summariesCache && signature === this.summariesCacheSignature) {
       return this.summariesCache;
     }
     this.summariesCacheSignature = signature;
     this.summariesCache = this.buildMonthSummaries();
     return this.summariesCache;
+  }
+
+  private getSummariesSignature(): string {
+    if (this.summariesSignatureCheckActive) {
+      if (this.summariesSignatureCheckCache === null) {
+        this.summariesSignatureCheckCache = this.computeSummariesSignature();
+      }
+      return this.summariesSignatureCheckCache;
+    }
+    return this.computeSummariesSignature();
   }
 
   private computeSummariesSignature(): string {
@@ -1419,7 +1458,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   get dashboardCardSummaries(): DashboardCardSummary[] {
     const selectedMonth = this.dashboardSelectedMonth;
     const selectedMonthKey = selectedMonth ? `${selectedMonth.year}-${selectedMonth.monthNumber}` : 'current';
-    const signature = `${selectedMonthKey}|${this.cards.length}|${this.cardLaunches.length}|${this.windowStartIndex}|${this.cardLaunches.reduce((s, l) => s + (l.amount || 0) + (l.paid ? 1 : 0), 0).toFixed(2)}`;
+    const signature = `${selectedMonthKey}|${this.windowStartIndex}|${this.summariesCacheSignature}`;
     if (this.dashboardCardSummariesCache && signature === this.dashboardCardSummariesSignature) {
       return this.dashboardCardSummariesCache;
     }
@@ -2384,7 +2423,8 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   private syncMonthCharts(): void {
-    if (this.activeTab !== 'dashboard') {
+    const refs = this.monthBalanceChartRefs?.toArray() ?? [];
+    if (this.activeTab !== 'dashboard' || !refs.length) {
       if (this.monthCharts.size > 0) {
         this.destroyMonthCharts();
       }
@@ -2392,7 +2432,6 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
       return;
     }
 
-    const refs = this.monthBalanceChartRefs?.toArray() ?? [];
     const months = this.visibleMonths;
     const nextSignature = `${months.map((month) => `${month.key}:${month.chartPoints.map((point) => point.balance).join(',')}`).join('|')}|${refs.length}`;
 
@@ -3654,7 +3693,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     if (item.complement && (item.type === 'investment' || item.type === 'withdrawal')) return 'movement-avatar movement-avatar--objective';
     if (item.type === 'investment') return 'movement-avatar movement-avatar--investment';
     if (item.type === 'withdrawal') return 'movement-avatar movement-avatar--withdrawal';
-    if (item.type === 'expense' || item.type === 'daily') return 'movement-avatar movement-avatar--negative';
+    if (item.type === 'expense' || item.type === 'daily' || item.type === 'card') return 'movement-avatar movement-avatar--negative';
     if (item.type === 'income') return 'movement-avatar movement-avatar--positive';
     return item.amount >= 0 ? 'movement-avatar movement-avatar--positive' : 'movement-avatar movement-avatar--negative';
   }
@@ -3985,27 +4024,57 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.isDashboardMovementsDrawerOpen = false;
   }
 
+  private get dashboardMovementsCacheKey(): string {
+    return `${this.dashboardSelectedMonth?.key ?? ''}|${this.dashboardMovementsMode}|${this.dashboardMovementsFilter}|${this.summariesCacheSignature}`;
+  }
+
   get dashboardMovementsItems(): Array<{ day: number; type: string; label: string; amount: number; complement: string }> {
     const month = this.dashboardSelectedMonth;
     if (!month) return [];
-    const key = `${month.key}|${this.dashboardMovementsMode}|${this.dashboardMovementsFilter}`;
+    const key = this.dashboardMovementsCacheKey;
     if (this._dashboardMovementsCacheKey === key) {
       return this._dashboardMovementsCache;
     }
     const items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+    const mode = this.dashboardMovementsMode;
+    const filter = this.dashboardMovementsFilter;
     for (const day of this.getFilteredMonthProjection(month)) {
-      for (const ev of day.events) {
-        if (this.dashboardMovementsMode === 'daily') {
-          if (ev.type !== 'daily') continue;
-        } else if (this.dashboardMovementsMode === 'savings') {
-          const isW = ev.type === 'income' && !!ev.investmentSourceEventId;
-          if (ev.type !== 'investment' && !isW) continue;
-        } else if (this.dashboardMovementsMode === 'performance' || this.dashboardMovementsMode === 'cost') {
-          if (ev.type !== 'income' && ev.type !== 'expense') continue;
-          if (this.dashboardMovementsFilter === 'income' && ev.type !== 'income') continue;
-          if (this.dashboardMovementsFilter === 'expense' && ev.type !== 'expense') continue;
+      if (mode === 'performance' && filter === 'card') {
+        for (const forecast of day.cardInvoiceForecasts) {
+          const launchesLabel = forecast.launchesCount === 1 ? '1 compra' : `${forecast.launchesCount} compras`;
+          items.push({
+            day: day.day,
+            type: 'card',
+            label: `Fatura ${forecast.cardName}`,
+            amount: Number(forecast.amount) || 0,
+            complement: `${launchesLabel} · ${forecast.isPaid ? 'Pago' : 'Pendente'}`
+          });
         }
+        continue;
+      }
+      for (const ev of day.events) {
         const isW = ev.type === 'income' && !!ev.investmentSourceEventId;
+        if (mode === 'daily') {
+          if (ev.type !== 'daily') continue;
+        } else if (mode === 'savings') {
+          if (ev.type !== 'investment' && !isW) continue;
+        } else if (mode === 'performance') {
+          if (filter === 'income') {
+            if (ev.type !== 'income' || isW) continue;
+          } else if (filter === 'expense') {
+            if (ev.type !== 'expense' || ev.benefit) continue;
+          } else if (filter === 'investment') {
+            if ((ev.type !== 'investment' && !isW) || (ev.type === 'investment' && ev.benefit)) continue;
+          } else if (filter === 'daily') {
+            if (ev.type !== 'daily' || ev.benefit) continue;
+          } else {
+            continue;
+          }
+        } else if (mode === 'cost') {
+          if (ev.type !== 'income' && ev.type !== 'expense') continue;
+          if (filter === 'income' && ev.type !== 'income') continue;
+          if (filter === 'expense' && ev.type !== 'expense') continue;
+        }
         const itemType = isW ? 'withdrawal' : ev.type;
         items.push({ day: day.day, type: itemType, label: ev.label || ev.type, amount: Number(ev.amount) || 0, complement: (ev.tags && ev.tags.length) ? ev.tags.join(', ') : '' });
       }
@@ -4017,16 +4086,212 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   get dashboardMovementsGroupedByDay(): Array<{ day: number; items: any[] }> {
+    const key = this.dashboardMovementsCacheKey;
+    if (this._dashboardMovementsGroupedKey === key) {
+      return this._dashboardMovementsGroupedCache;
+    }
     const groups: { [key: number]: any[] } = {};
     for (const item of this.dashboardMovementsItems) {
       if (!groups[item.day]) groups[item.day] = [];
       groups[item.day].push(item);
     }
-    return Object.keys(groups).map((d) => ({ day: Number(d), items: groups[Number(d)] })).sort((a, b) => b.day - a.day);
+    const result = Object.keys(groups).map((d) => ({ day: Number(d), items: groups[Number(d)] })).sort((a, b) => b.day - a.day);
+    this._dashboardMovementsGroupedKey = key;
+    this._dashboardMovementsGroupedCache = result;
+    return result;
   }
 
   get dashboardMovementsTotal(): number {
-    return Number(this.dashboardMovementsItems.reduce((s, i) => s + i.amount, 0).toFixed(2));
+    const key = this.dashboardMovementsCacheKey;
+    if (this._dashboardMovementsTotalKey === key) {
+      return this._dashboardMovementsTotalCache;
+    }
+    const total = Number(this.dashboardMovementsItems.reduce((s, i) => s + i.amount, 0).toFixed(2));
+    this._dashboardMovementsTotalKey = key;
+    this._dashboardMovementsTotalCache = total;
+    return total;
+  }
+
+  openLedgerFooterDrilldown(month: MonthSummary, mode: 'income' | 'expense' | 'investment' | 'card'): void {
+    this.ledgerDrilldownMonthKey = month.key;
+    this.ledgerDrilldownMode = mode;
+    this.ledgerDrilldownExpenseTab = 'expense';
+    this.isLedgerDrilldownDrawerOpen = true;
+  }
+
+  closeLedgerFooterDrilldown(): void {
+    this.isLedgerDrilldownDrawerOpen = false;
+    this.ledgerDrilldownMode = null;
+    this.ledgerDrilldownMonthKey = '';
+  }
+
+  get ledgerDrilldownMonth(): MonthSummary | null {
+    return this.monthSummaries.find((month) => month.key === this.ledgerDrilldownMonthKey) ?? null;
+  }
+
+  get ledgerDrilldownEyebrow(): string {
+    switch (this.ledgerDrilldownMode) {
+      case 'income': return 'entradas';
+      case 'expense': return 'saídas';
+      case 'investment': return 'investido';
+      case 'card': return 'cartão';
+      default: return '';
+    }
+  }
+
+  private get ledgerDrilldownCacheKey(): string {
+    return `${this.ledgerDrilldownMonth?.key ?? ''}|${this.ledgerDrilldownMode ?? ''}|${this.ledgerDrilldownExpenseTab}|${this.summariesCacheSignature}`;
+  }
+
+  get ledgerDrilldownItems(): Array<{ day: number; type: string; label: string; amount: number; complement: string }> {
+    const month = this.ledgerDrilldownMonth;
+    const mode = this.ledgerDrilldownMode;
+    if (!month || !mode || mode === 'card') {
+      return [];
+    }
+    const cacheKey = this.ledgerDrilldownCacheKey;
+    if (this._ledgerDrilldownItemsKey === cacheKey) {
+      return this._ledgerDrilldownItemsCache;
+    }
+    const expenseTab = this.ledgerDrilldownExpenseTab;
+    const items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+    for (const day of month.projection) {
+      if (mode === 'expense' && expenseTab === 'expense') {
+        for (const forecast of day.cardInvoiceForecasts) {
+          const launchesLabel = forecast.launchesCount === 1 ? '1 compra' : `${forecast.launchesCount} compras`;
+          items.push({
+            day: day.day,
+            type: 'card',
+            label: `Fatura ${forecast.cardName}`,
+            amount: Number(forecast.amount) || 0,
+            complement: launchesLabel
+          });
+        }
+      }
+      for (const event of day.events) {
+        const isWithdrawal = this.isInvestmentWithdrawalEvent(event);
+        let type: string | null = null;
+        if (mode === 'income') {
+          if (event.type === 'income' && !isWithdrawal) {
+            type = 'income';
+          }
+        } else if (mode === 'expense') {
+          if (event.type === 'expense' && !event.benefit) {
+            type = 'expense';
+          } else if (event.type === 'daily' && !event.benefit) {
+            type = 'daily';
+          } else if (event.type === 'investment' && !event.benefit) {
+            type = 'investment';
+          } else if (isWithdrawal) {
+            type = 'withdrawal';
+          }
+        } else if (mode === 'investment') {
+          if (event.type === 'investment' && !event.benefit) {
+            type = 'investment';
+          } else if (isWithdrawal) {
+            type = 'withdrawal';
+          }
+        }
+        if (!type) {
+          continue;
+        }
+        if (mode === 'expense' && expenseTab === 'daily' && type !== 'daily') {
+          continue;
+        }
+        if (mode === 'expense' && expenseTab === 'expense' && type === 'daily') {
+          continue;
+        }
+        const amount = Number(event.amount) || 0;
+        items.push({
+          day: day.day,
+          type,
+          label: event.label || event.type,
+          amount: isWithdrawal ? -amount : amount,
+          complement: (event.tags && event.tags.length) ? event.tags.join(', ') : ''
+        });
+      }
+    }
+    const sorted = items.sort((a, b) => b.day - a.day);
+    this._ledgerDrilldownItemsKey = cacheKey;
+    this._ledgerDrilldownItemsCache = sorted;
+    return sorted;
+  }
+
+  get ledgerDrilldownGroupedByDay(): Array<{ day: number; items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> }> {
+    const key = this.ledgerDrilldownCacheKey;
+    if (this._ledgerDrilldownGroupedKey === key) {
+      return this._ledgerDrilldownGroupedCache;
+    }
+    const groups: { [key: number]: Array<{ day: number; type: string; label: string; amount: number; complement: string }> } = {};
+    for (const item of this.ledgerDrilldownItems) {
+      if (!groups[item.day]) {
+        groups[item.day] = [];
+      }
+      groups[item.day].push(item);
+    }
+    const result = Object.keys(groups).map((d) => ({ day: Number(d), items: groups[Number(d)] })).sort((a, b) => b.day - a.day);
+    this._ledgerDrilldownGroupedKey = key;
+    this._ledgerDrilldownGroupedCache = result;
+    return result;
+  }
+
+  get ledgerDrilldownCardItems(): Array<{ day: number; type: string; label: string; amount: number; complement: string }> {
+    const month = this.ledgerDrilldownMonth;
+    if (!month || this.ledgerDrilldownMode !== 'card') {
+      return [];
+    }
+    const cacheKey = this.ledgerDrilldownCacheKey;
+    if (this._ledgerDrilldownCardItemsKey === cacheKey) {
+      return this._ledgerDrilldownCardItemsCache;
+    }
+    const items: Array<{ day: number; type: string; label: string; amount: number; complement: string }> = [];
+    for (const day of month.projection) {
+      for (const forecast of day.cardInvoiceForecasts) {
+        const launchesLabel = forecast.launchesCount === 1 ? '1 compra' : `${forecast.launchesCount} compras`;
+        items.push({
+          day: day.day,
+          type: 'card',
+          label: `Fatura ${forecast.cardName}`,
+          amount: Number(forecast.amount) || 0,
+          complement: `Vence dia ${day.day} · ${launchesLabel} · ${forecast.isPaid ? 'Pago' : 'Pendente'}`
+        });
+      }
+    }
+    const sorted = items.sort((a, b) => b.amount - a.amount);
+    this._ledgerDrilldownCardItemsKey = cacheKey;
+    this._ledgerDrilldownCardItemsCache = sorted;
+    return sorted;
+  }
+
+  get ledgerDrilldownTotal(): number {
+    const month = this.ledgerDrilldownMonth;
+    if (!month || !this.ledgerDrilldownMode) {
+      return 0;
+    }
+    const cacheKey = this.ledgerDrilldownCacheKey;
+    if (this._ledgerDrilldownTotalKey === cacheKey) {
+      return this._ledgerDrilldownTotalCache;
+    }
+    let total = 0;
+    switch (this.ledgerDrilldownMode) {
+      case 'income':
+        total = month.totalIncome;
+        break;
+      case 'expense':
+        total = this.ledgerDrilldownExpenseTab === 'daily'
+          ? month.totalFixedCosts
+          : month.totalExpenses + month.totalInvestments;
+        break;
+      case 'investment':
+        total = month.totalInvestments;
+        break;
+      default:
+        total = month.totalCardExpenses;
+        break;
+    }
+    this._ledgerDrilldownTotalKey = cacheKey;
+    this._ledgerDrilldownTotalCache = total;
+    return total;
   }
 
   openDayDetails(month: MonthSummary, day: DayProjection): void {
@@ -6626,7 +6891,7 @@ export class AppComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   private getInvestmentWithdrawnMap(): Map<string, number> {
-    const signature = this.summariesCacheSignature || this.computeSummariesSignature();
+    const signature = this.summariesCacheSignature || this.getSummariesSignature();
     if (this.investmentWithdrawnCache && signature === this.investmentWithdrawnCacheSignature) {
       return this.investmentWithdrawnCache;
     }

@@ -395,6 +395,12 @@
   text-transform: uppercase;
 }
 
+.series-action-badge--info {
+  background: rgba(31, 92, 194, 0.1);
+  border-color: rgba(31, 92, 194, 0.35);
+  color: var(--accent, #1f5cc2);
+}
+
 .series-action-buttons {
   display: flex;
   justify-content: flex-end;

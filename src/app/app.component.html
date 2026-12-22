@@ -656,15 +656,39 @@
         </ng-template>
 
         <div class="ledger-footer" aria-label="Resumo do mês" *ngIf="viewMode !== '1month' && viewMode !== 'balance'">
-          <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.totalIncome === 0">
+          <div
+            class="ledger-footer-item ledger-footer-item--clickable"
+            role="button"
+            tabindex="0"
+            (click)="openLedgerFooterDrilldown(month, 'income')"
+            (keydown.enter)="openLedgerFooterDrilldown(month, 'income')"
+            (keydown.space)="$event.preventDefault(); openLedgerFooterDrilldown(month, 'income')"
+            [class.ledger-footer-item--empty]="month.totalIncome === 0"
+          >
             <span class="ledger-footer-label" data-tooltip="Soma de todas as entradas do mês">Entradas</span>
             <strong [ngClass]="getBalanceClass(month.totalIncome)">{{ formatCurrency(month.totalIncome) }}</strong>
           </div>
-          <div class="ledger-footer-item" [class.ledger-footer-item--empty]="getMonthTotalOutflow(month) === 0">
+          <div
+            class="ledger-footer-item ledger-footer-item--clickable"
+            role="button"
+            tabindex="0"
+            (click)="openLedgerFooterDrilldown(month, 'expense')"
+            (keydown.enter)="openLedgerFooterDrilldown(month, 'expense')"
+            (keydown.space)="$event.preventDefault(); openLedgerFooterDrilldown(month, 'expense')"
+            [class.ledger-footer-item--empty]="getMonthTotalOutflow(month) === 0"
+          >
             <span class="ledger-footer-label" data-tooltip="Soma de todas as saídas do mês (despesas + diárias + cartão)">Saídas</span>
             <strong [ngClass]="getMonthOutflowRiskClass(month)">{{ formatCurrency(getMonthTotalOutflow(month)) }}</strong>
           </div>
-          <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.totalInvestments === 0">
+          <div
+            class="ledger-footer-item ledger-footer-item--clickable"
+            role="button"
+            tabindex="0"
+            (click)="openLedgerFooterDrilldown(month, 'investment')"
+            (keydown.enter)="openLedgerFooterDrilldown(month, 'investment')"
+            (keydown.space)="$event.preventDefault(); openLedgerFooterDrilldown(month, 'investment')"
+            [class.ledger-footer-item--empty]="month.totalInvestments === 0"
+          >
             <span class="ledger-footer-label" data-tooltip="Soma dos investimentos feitos no mês">Investido</span>
             <strong [ngClass]="getBalanceClass(month.totalInvestments)">{{ formatCurrency(month.totalInvestments) }}</strong>
           </div>
@@ -672,7 +696,15 @@
             <span class="ledger-footer-label" data-tooltip="Média de ganho ou perda por dia no mês">Média/dia</span>
             <strong [ngClass]="getBalanceClass(getMonthDailyAverage(month))">{{ formatCurrency(getMonthDailyAverage(month)) }}</strong>
           </div>
-          <div class="ledger-footer-item" [class.ledger-footer-item--empty]="month.totalCardExpenses === 0">
+          <div
+            class="ledger-footer-item ledger-footer-item--clickable"
+            role="button"
+            tabindex="0"
+            (click)="openLedgerFooterDrilldown(month, 'card')"
+            (keydown.enter)="openLedgerFooterDrilldown(month, 'card')"
+            (keydown.space)="$event.preventDefault(); openLedgerFooterDrilldown(month, 'card')"
+            [class.ledger-footer-item--empty]="month.totalCardExpenses === 0"
+          >
             <span class="ledger-footer-label" data-tooltip="Soma de todas as faturas de cartão do mês">Cartão</span>
             <strong [ngClass]="getBalanceClass(month.totalCardExpenses)">{{ formatCurrency(month.totalCardExpenses) }}</strong>
           </div>
@@ -1811,11 +1843,20 @@
       <button type="button" class="drawer-close-btn" (click)="closeDashboardMovementsDrawer()" aria-label="Fechar">×</button>
     </header>
 
-    <div class="movements-filter" *ngIf="dashboardMovementsMode === 'performance' || dashboardMovementsMode === 'cost'">
+    <div class="movements-filter" *ngIf="dashboardMovementsMode === 'performance'">
+      <button type="button" [class.active]="dashboardMovementsFilter === 'expense'" (click)="dashboardMovementsFilter = 'expense'">Saídas</button>
+      <button type="button" [class.active]="dashboardMovementsFilter === 'income'" (click)="dashboardMovementsFilter = 'income'">Entradas</button>
+      <button type="button" [class.active]="dashboardMovementsFilter === 'card'" (click)="dashboardMovementsFilter = 'card'">Cartão</button>
+      <button type="button" [class.active]="dashboardMovementsFilter === 'investment'" (click)="dashboardMovementsFilter = 'investment'">Investimentos</button>
+      <button type="button" [class.active]="dashboardMovementsFilter === 'daily'" (click)="dashboardMovementsFilter = 'daily'">Diárias</button>
+    </div>
+
+    <div class="movements-filter" *ngIf="dashboardMovementsMode === 'cost'">
       <button type="button" [class.active]="dashboardMovementsFilter === 'expense'" (click)="dashboardMovementsFilter = 'expense'">Saídas</button>
       <button type="button" [class.active]="dashboardMovementsFilter === 'income'" (click)="dashboardMovementsFilter = 'income'">Entradas</button>
     </div>
 
+    <div class="movements-body">
     <div class="movements-list" *ngIf="dashboardMovementsGroupedByDay.length > 0; else noDashMovements">
       <div class="movements-day-group" *ngFor="let group of dashboardMovementsGroupedByDay; trackBy: trackDashboardMovementGroup">
         <div class="movements-day-header">
@@ -1841,10 +1882,75 @@
     <ng-template #noDashMovements>
       <div class="investment-empty-inline">Nenhuma movimentação neste período.</div>
     </ng-template>
+    </div>
 
     <div class="movements-summary">
       <span>Total</span>
       <strong>{{ formatCurrency(dashboardMovementsTotal) }}</strong>
+    </div>
+  </aside>
+</div>
+
+<div class="investment-history-drawer" *ngIf="isLedgerDrilldownDrawerOpen" role="dialog" aria-modal="true" [attr.aria-label]="ledgerDrilldownEyebrow">
+  <div class="investment-history-backdrop" (click)="closeLedgerFooterDrilldown()"></div>
+  <aside class="investment-history-panel">
+    <header class="investment-history-head">
+      <div>
+        <p class="eyebrow">{{ ledgerDrilldownEyebrow }}</p>
+        <h3>{{ ledgerDrilldownMonth?.title }} {{ ledgerDrilldownMonth?.year }}</h3>
+      </div>
+      <button type="button" class="drawer-close-btn" (click)="closeLedgerFooterDrilldown()" aria-label="Fechar">×</button>
+    </header>
+
+    <div class="movements-filter" *ngIf="ledgerDrilldownMode === 'expense'">
+      <button type="button" [class.active]="ledgerDrilldownExpenseTab === 'expense'" (click)="ledgerDrilldownExpenseTab = 'expense'">Saídas</button>
+      <button type="button" [class.active]="ledgerDrilldownExpenseTab === 'daily'" (click)="ledgerDrilldownExpenseTab = 'daily'">Diárias</button>
+    </div>
+
+    <div class="movements-body">
+    <div class="movements-list" *ngIf="ledgerDrilldownMode === 'card'; else ledgerDrilldownMovements">
+      <div class="movements-row" *ngFor="let item of ledgerDrilldownCardItems; trackBy: trackDashboardMovementItem">
+        <span class="movement-avatar movement-avatar--negative">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        </span>
+        <div class="movements-info">
+          <span class="movements-desc">{{ item.label }}</span>
+          <span class="movements-complement" *ngIf="item.complement">{{ item.complement }}</span>
+        </div>
+        <span class="movements-amount">{{ formatCurrency(item.amount) }}</span>
+      </div>
+    </div>
+    <ng-template #ledgerDrilldownMovements>
+      <div class="movements-list" *ngIf="ledgerDrilldownGroupedByDay.length > 0">
+        <div class="movements-day-group" *ngFor="let group of ledgerDrilldownGroupedByDay; trackBy: trackDashboardMovementGroup">
+          <div class="movements-day-header">
+            <span>Dia {{ group.day }}</span>
+            <span class="movements-day-count">{{ group.items.length }}</span>
+          </div>
+          <div class="movements-row" *ngFor="let item of group.items; trackBy: trackDashboardMovementItem">
+            <span [class]="movementAvatarClass(item)">
+              <svg *ngIf="movementHasObjective(item)" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+              <ng-container *ngIf="!movementHasObjective(item)">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" *ngIf="movementArrowUp(item)"><polyline points="18 15 12 9 6 15"/></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" *ngIf="!movementArrowUp(item)"><polyline points="6 9 12 15 18 9"/></svg>
+              </ng-container>
+            </span>
+            <div class="movements-info">
+              <span class="movements-desc">{{ item.label }}</span>
+              <span class="movements-complement" *ngIf="item.complement">{{ item.complement }}</span>
+            </div>
+            <span class="movements-amount">{{ formatCurrency(item.amount) }}</span>
+          </div>
+        </div>
+      </div>
+    </ng-template>
+
+    <div class="investment-empty-inline" *ngIf="ledgerDrilldownMode === 'card' ? ledgerDrilldownCardItems.length === 0 : ledgerDrilldownGroupedByDay.length === 0">Nenhuma movimentação neste mês.</div>
+    </div>
+
+    <div class="movements-summary">
+      <span>Total</span>
+      <strong>{{ formatCurrency(ledgerDrilldownTotal) }}</strong>
     </div>
   </aside>
 </div>

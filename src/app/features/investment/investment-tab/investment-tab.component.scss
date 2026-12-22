@@ -1502,6 +1502,21 @@
   overflow-y: auto;
   box-shadow: -4px 0 24px rgba(0,0,0,0.12);
 }
+.investment-history-panel--movements {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.investment-history-panel--movements .investment-history-head,
+.investment-history-panel--movements .movements-filter,
+.investment-history-panel--movements .movements-summary {
+  flex-shrink: 0;
+}
+.investment-history-panel--movements .movements-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
 .investment-history-head {
   display: flex;
   align-items: center;
@@ -1568,6 +1583,10 @@
   align-items: center;
   padding: 6px 0;
   border-bottom: 1px solid #eef2f7;
+}
+.movements-list > .movements-row:last-child,
+.movements-day-group:last-child .movements-row:last-child {
+  border-bottom: none;
 }
 .movements-icon {
   width: 24px;

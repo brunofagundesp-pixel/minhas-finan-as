@@ -517,7 +517,7 @@
 
   <div class="investment-history-drawer" *ngIf="isMovementsDrawerOpen" role="dialog" aria-modal="true" aria-label="Movimentações">
     <div class="investment-history-backdrop" (click)="closeMovementsDrawer()"></div>
-    <aside class="investment-history-panel">
+    <aside class="investment-history-panel investment-history-panel--movements">
       <header class="investment-history-head">
         <div>
           <p class="eyebrow">movimentações</p>
@@ -542,6 +542,7 @@
         <button type="button" *ngIf="movementsAllowedTypes.includes('withdrawal')" [class.active]="movementsFilter === 'withdrawal'" (click)="movementsFilter = 'withdrawal'">Resgates</button>
       </div>
 
+      <div class="movements-body">
       <div class="movements-list" *ngIf="movementsGroupedByDay.length > 0; else noMovements">
         <div class="movements-day-group" *ngFor="let group of movementsGroupedByDay; trackBy: trackByDay">
           <div class="movements-day-header">
@@ -567,6 +568,7 @@
       <ng-template #noMovements>
         <div class="investment-empty-inline">Nenhuma movimentação neste período.</div>
       </ng-template>
+      </div>
 
       <div class="movements-summary">
         <span>Total movimentado</span>

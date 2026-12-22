@@ -80,6 +80,11 @@ interface PendingTagDeletion {
   isProcessing: boolean;
 }
 
+interface PendingPluggyImport {
+  selected: PluggyCandidate[];
+  dailyCount: number;
+}
+
 /**
  * Tela de configurações gerais. Por enquanto contém apenas o gerenciamento
  * do catálogo de tags (renomear, trocar cor, excluir). É o ponto de entrada
@@ -125,6 +130,9 @@ export class ConfigTabComponent implements OnInit, OnDestroy {
 
   /** Estado da modal de exclusão (null = fechada). */
   pendingDelete: PendingTagDeletion | null = null;
+
+  /** Estado da modal de importação como diárias (null = fechada). */
+  pendingPluggyImport: PendingPluggyImport | null = null;
 
   /** Paleta exposta para o template. */
   readonly palette: ReadonlyArray<string> = TAG_PALETTE;
@@ -694,11 +702,25 @@ export class ConfigTabComponent implements OnInit, OnDestroy {
     const selected = this.pluggyCandidates.filter((candidate) => visibleIds.has(candidate.id) && this.isPluggyCandidateImportable(candidate) && candidate.selected && !candidate.alreadyImported);
     if (!selected.length || this.isImportingPluggy) return;
     const eligibleDailyExpenses = selected.filter((candidate) => candidate.accountType === 'BANK' && candidate.direction === 'DEBIT');
-    const importAsDaily = eligibleDailyExpenses.length > 0 && window.confirm(
-      `Entre as movimentaÃ§Ãµes selecionadas, hÃ¡ ${eligibleDailyExpenses.length} despesa(s) debitada(s) em conta.\n\n` +
-      'Deseja registrÃ¡-las como diÃ¡rias? Elas entram na mÃ©trica de gastos diÃ¡rios e nas metas.\n\n' +
-      'OK: importar como diÃ¡rias. Cancelar: importar como despesas comuns.'
-    );
+    if (eligibleDailyExpenses.length > 0) {
+      this.pendingPluggyImport = { selected, dailyCount: eligibleDailyExpenses.length };
+      return;
+    }
+    await this.importPluggyCandidates(selected, false);
+  }
+
+  confirmPluggyImport(importAsDaily: boolean): void {
+    const pending = this.pendingPluggyImport;
+    this.pendingPluggyImport = null;
+    if (!pending) return;
+    void this.importPluggyCandidates([...pending.selected], importAsDaily);
+  }
+
+  cancelPluggyImport(): void {
+    this.pendingPluggyImport = null;
+  }
+
+  private async importPluggyCandidates(selected: PluggyCandidate[], importAsDaily: boolean): Promise<void> {
     this.isImportingPluggy = true;
     this.pluggyError = '';
     try {
