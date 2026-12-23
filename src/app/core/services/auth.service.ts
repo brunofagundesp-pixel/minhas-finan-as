@@ -74,11 +74,44 @@ export class AuthService {
     }
   }
 
-  async loginWithGoogle(trustDays: number | null): Promise<firebase.auth.UserCredential> {
+  async loginWithGoogle(trustDays: number | null): Promise<firebase.auth.UserCredential | null> {
     await this.configurePersistence(trustDays);
 
     const provider = new firebase.auth.GoogleAuthProvider();
-    return this.afAuth.signInWithPopup(provider);
+
+    // No Safari do iOS (e em outros navegadores mobile) o popup de login do
+    // Google é bloqueado. Nesses casos usamos redirect, que não depende de popup.
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+    if (isIOS || isSafari) {
+      await this.afAuth.signInWithRedirect(provider);
+      return null;
+    }
+
+    try {
+      return await this.afAuth.signInWithPopup(provider);
+    } catch (err: any) {
+      const code: string = err?.code ?? '';
+      // Fallback para redirect quando o popup for bloqueado/fechado.
+      if (code === 'auth/popup-blocked'
+        || code === 'auth/popup-closed-by-user'
+        || code === 'auth/cancelled-popup-request') {
+        await this.afAuth.signInWithRedirect(provider);
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  /** Conclui o fluxo de redirect do Google (se houver) e propaga erros. */
+  async handleGoogleRedirectResult(): Promise<void> {
+    try {
+      await this.afAuth.getRedirectResult();
+    } catch (err) {
+      throw err;
+    }
   }
 
   /** Envia o link mágico para o e-mail informado (fluxo alternativo). */

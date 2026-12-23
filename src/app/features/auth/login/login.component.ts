@@ -30,6 +30,13 @@ export class LoginComponent implements OnInit {
     } catch (err: any) {
       this.errorMessage = err.message ?? 'Erro ao confirmar o link de acesso.';
     }
+
+    // Conclui fluxo de redirect do Google (usado no iOS Safari)
+    try {
+      await this.auth.handleGoogleRedirectResult();
+    } catch (err: any) {
+      this.errorMessage = this.describeAuthError(err, true);
+    }
   }
 
   async loginWithEmailPassword() {

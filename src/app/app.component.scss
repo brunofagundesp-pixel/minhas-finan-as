@@ -7102,6 +7102,16 @@
       }
     }
   }
+
+  /* Tablet: garante que o resumo do mês (ledger-footer) fique visível. */
+  .ledger-card {
+    overflow-y: auto;
+  }
+
+  .ledger-footer {
+    position: static;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 // Mobile: Lançamentos ocupa a largura total e o carrossel mostra um mês por vez.
